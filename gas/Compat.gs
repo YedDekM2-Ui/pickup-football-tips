@@ -98,8 +98,38 @@ function cpVia_(head, via, url, md, noEng) {
 var CP_DEAD_MS = 24 * 3600 * 1000;
 var CP_DAY_MS = 24 * 3600 * 1000;
 
+/* ใบตาย = หมดโควต้า หรือบัญชีถูกลบ ("API token is wrong" — วัดจริง 31 ต.ค. 69 ใบ 2 กับ 4
+   ตอบแบบนี้ ของเดิมไม่นับเป็นใบตาย เลยวนยิงใบตายทุกครั้ง ภาระไปกองที่ใบ 1 ใบเดียว) */
 function cpQuotaOut_(code, body) {
-  return code === 403 && String(body || '').indexOf('quota limit') >= 0;
+  var b = String(body || '');
+  return code === 403 && (b.indexOf('quota limit') >= 0 || b.indexOf('API token is wrong') >= 0);
+}
+
+/* ---------- ScrapingAnt: forebet จับเบราว์เซอร์ได้แล้ว (31 ต.ค. 69) ----------
+   ffdiag ของจริง: browser=true ตอบ 423 "Our browser was detected" ทุกครั้ง (FABEL5 เงียบ 1 วัน)
+   วัดแล้ว browser=false + proxy_country ได้ฟีดเต็ม 4-5 MB ~ครึ่งหนึ่งของครั้ง 2-12 วินาที
+   ใบละ 1 เครดิต (เดิม 10) · ใบที่ล้ม 423/409 ไม่คิดเครดิต → ยิงซ้ำเปลี่ยนประเทศได้ไม่เปลือง
+   409 = แผนฟรียิงพร้อมกันได้ใบเดียว (อีกงานกำลังใช้คีย์อยู่) → รอแล้วยิงใหม่
+   หน้าเว็บที่ได้หน้ากันบอทกลับมา → ลองแบบเบราว์เซอร์ (ลิงก์เดิมตามที่ตั้ง) ปิดท้ายครั้งเดียว */
+var CP_ANT_TRIES = 6;
+var CP_ANT_COUNTRY = ['US', 'GB', 'DE', 'FR', 'NL', 'CA'];
+
+function cpIsAnt_(v) { return String(v).indexOf('scrapingant.com') >= 0; }
+
+function cpAntVia_(v, i) {
+  var s = String(v).replace(/([?&])(browser|proxy_country)=[^&]*/g, '$1')
+                   .replace(/&{2,}/g, '&').replace('?&', '?');
+  var j = s.lastIndexOf('url=');
+  if (j < 0) return String(v);
+  var add = 'browser=false&proxy_country=' + CP_ANT_COUNTRY[i % CP_ANT_COUNTRY.length] + '&';
+  if (s.charAt(j - 1) !== '?' && s.charAt(j - 1) !== '&') add = '&' + add;
+  return s.slice(0, j) + add + s.slice(j);
+}
+
+function cpAntRetry_(code) { return code === 423 || code === 409; }
+
+function cpBotPage_(r) {
+  return r.code === 200 && String(r.body).slice(0, 3000).indexOf('Just a moment') >= 0;
 }
 
 function cpTag_(v) {
@@ -150,12 +180,23 @@ function cpPickLive_(list) {
 /** ยิงผ่านทางอ้อม — ใบนี้หมดโควต้า = จดไว้แล้วไล่ยิงใบถัดไปจนกว่าจะเจอใบที่ยังมีเครดิต
  *  (ตัวยิงทั้ง 3 ใช้ตัวนี้: cpGet_ / fbFetch_ / tfGet_) */
 function cpFetchVia_(baseHead, via, url, md, noEng) {
-  function once(v) {
+  function hit(v) {
     var head = {};
     for (var k in baseHead) head[k] = baseHead[k];
     var r = UrlFetchApp.fetch(cpVia_(head, v, url, md, noEng), { method: 'get',
       muteHttpExceptions: true, followRedirects: true, headers: head });
     return { code: r.getResponseCode(), body: r.getContentText() };
+  }
+  function once(v) {
+    if (!cpIsAnt_(v)) return hit(v);
+    var r;
+    for (var i = 0; i < CP_ANT_TRIES; i++) {
+      if (i && r.code === 409) Utilities.sleep(3000);
+      r = hit(cpAntVia_(v, i));
+      if (!cpAntRetry_(r.code)) break;
+    }
+    if (cpBotPage_(r) && /browser=true/.test(v)) r = hit(v);
+    return r;
   }
   var res = once(via), tried = {};
   tried[via] = 1;
@@ -230,7 +271,8 @@ function fbFetchJsonText_(url) {
   } catch (e) { }
   var via = fbProxy_();
   if (!via) return best;
-  for (var i = 0; i < 2; i++) {
+  var n = cpIsAnt_(via) ? 1 : 2;   /* ScrapingAnt ยิงซ้ำในตัวแล้ว (cpFetchVia_) รอบสองแค่กินเวลา */
+  for (var i = 0; i < n; i++) {
     try {
       var r2 = cpGet_(url, via, true, i === 1);
       if (r2.code === 200 && fbFeedOk_(r2.body)) return r2.body;

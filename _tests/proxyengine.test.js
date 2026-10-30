@@ -166,8 +166,8 @@ test('ขาดทุกรอบ → ต้องหยุด ไม่วน�
    ทำไม: 15 ต.ค. 69 jina ฟรีโดน Cloudflare หมด ต้องสลับบริการได้จากลิงก์ */
 test('FB_PROXY ลงท้าย = → url ต้องเข้ารหัสก่อนต่อ', () => {
   const g = env({});
-  g.cpGet_('https://www.forebet.com/x?a=1&b=2', 'https://api.scrapingant.com/v2/general?x-api-key=K&url=', false);
-  eq(g.__seen[0].url, 'https://api.scrapingant.com/v2/general?x-api-key=K&url=' + encodeURIComponent('https://www.forebet.com/x?a=1&b=2'));
+  g.cpGet_('https://www.forebet.com/x?a=1&b=2', 'https://api.scrape.do/?token=K&url=', false);
+  eq(g.__seen[0].url, 'https://api.scrape.do/?token=K&url=' + encodeURIComponent('https://www.forebet.com/x?a=1&b=2'));
 });
 
 test('บริการอื่นที่ไม่ใช่ jina → คีย์ jina ห้ามหลุดไป', () => {
@@ -317,4 +317,81 @@ test('4 ใบ: ช่วง 0-3 ได้ใบ 1-4 ครบ · ใบ 4 ห�
   const g = envKeys(ALL, P4, ['DDD'], 3);
   eq(g.cpGet_('https://www.forebet.com/x', mk('DDD'), true).code, 200);
   ok(g.__seen[1].indexOf('AAA') >= 0, 'ใบ 4 หมด → วนกลับใบ 1');
+});
+
+/* ---- 31 ต.ค. 69: forebet จับเบราว์เซอร์ของ ScrapingAnt ได้แล้ว ----
+   ของจริง (ffdiag 31 ต.ค. 01:50 ไทย): browser=true ตอบ 423 "Our browser was detected" ทุกครั้ง
+   browser=false + proxy_country ได้ฟีดเต็ม 4-5 MB ~ครึ่งหนึ่งของครั้ง · ใบละ 1 เครดิต (เดิม 10)
+   ใบที่ล้ม (423/409) ไม่คิดเครดิต → ยิงซ้ำได้ไม่เปลือง
+   คีย์ที่บัญชีถูกลบตอบ 403 "API token is wrong" → ต้องนับเป็นใบตาย ไม่งั้นวนยิงใบตายทุกครั้ง */
+const DETECT = '{"detail":"Our browser was detected by target site. Retry the request"}';
+const BUSY = '{"detail":"Free user concurrency limit reached."}';
+const WRONG = '{"detail":"API token is wrong. Please visit https://app.scrapingant.com/profile"}';
+
+function envSeq(seq, props) {
+  const seen = [];
+  const g = loadGas(ALL, {
+    UrlFetchApp: { fetch: (url) => {
+      seen.push(url);
+      const x = seq[Math.min(seen.length - 1, seq.length - 1)];
+      return typeof x === 'function' ? x(url) : fakeResponse(x[0], x[1]);
+    } }
+  });
+  Object.keys(props || {}).forEach((k) => g.PropertiesService.getScriptProperties().setProperty(k, props[k]));
+  g.cpSlot_ = () => 0;
+  g.__seen = seen;
+  return g;
+}
+
+test('ScrapingAnt: ยิงแบบ browser=false + proxy_country แทน browser=true', () => {
+  const g = envSeq([[200, '[[{"id":"1"}]]']]);
+  g.cpGet_('https://www.forebet.com/x', A1, true);
+  const u = g.__seen[0];
+  ok(u.indexOf('browser=false') >= 0, u);
+  ok(u.indexOf('browser=true') < 0, u);
+  ok(/proxy_country=[A-Z]{2}&url=/.test(u), u);
+  ok(u.indexOf('x-api-key=AAA') >= 0, u);
+});
+
+test('ScrapingAnt 423 (โดนจับได้) → ยิงซ้ำเปลี่ยนประเทศ จนได้ของ', () => {
+  const g = envSeq([[423, DETECT], [423, DETECT], [200, '[[{"id":"1"}]]']]);
+  const r = g.cpGet_('https://www.forebet.com/x', A1, true);
+  eq(r.code, 200);
+  eq(g.__seen.length, 3);
+  const c = g.__seen.map((u) => (u.match(/proxy_country=([A-Z]*)/) || [])[1]);
+  ok(c[0] !== c[1], 'ครั้งที่ 2 ต้องเปลี่ยนประเทศ ' + c);
+});
+
+test('ScrapingAnt 409 (ใบนี้ไม่ว่าง) → รอแล้วยิงซ้ำ', () => {
+  const g = envSeq([[409, BUSY], [200, '[[{"id":"1"}]]']]);
+  eq(g.cpGet_('https://www.forebet.com/x', A1, true).code, 200);
+  eq(g.__seen.length, 2);
+});
+
+test('ScrapingAnt ล้มทุกรอบ → หยุดตามเพดาน ไม่วนไม่จบ', () => {
+  const g = envSeq([[423, DETECT]]);
+  eq(g.cpGet_('https://www.forebet.com/x', A1, true).code, 423);
+  eq(g.__seen.length, g.CP_ANT_TRIES);
+});
+
+test('หน้าเว็บได้หน้ากันบอท (200 Just a moment) แบบไม่มีเบราว์เซอร์ → ลอง browser=true ปิดท้าย', () => {
+  const g = envSeq([[200, '<html><title>Just a moment...</title></html>'], [200, '<html>real</html>']]);
+  const r = g.cpGet_('https://www.forebet.com/x', A1, false);
+  eq(r.body, '<html>real</html>');
+  ok(g.__seen[1].indexOf('browser=true') >= 0, g.__seen[1]);
+});
+
+test('คีย์ถูกลบ (403 API token is wrong) → นับเป็นใบตาย ข้ามไปใบถัดไป', () => {
+  const g = envSeq([(u) => u.indexOf('AAA') >= 0 ? fakeResponse(403, WRONG) : fakeResponse(200, '[[{"id":"1"}]]')],
+                   { FB_PROXY: A1, FB_PROXY2: A2 });
+  eq(g.cpGet_('https://www.forebet.com/x', A1, true).code, 200);
+  ok(g.__seen[g.__seen.length - 1].indexOf('BBB') >= 0);
+  eq(g.fbProxy_(), A2);
+});
+
+test('บริการอื่นที่ไม่ใช่ ScrapingAnt → ไม่แตะลิงก์ ไม่ยิงซ้ำ', () => {
+  const g = envSeq([[423, 'x']]);
+  g.cpGet_('https://www.forebet.com/x', 'https://api.scrape.do/?token=T&url=', true);
+  eq(g.__seen.length, 1);
+  eq(g.__seen[0], 'https://api.scrape.do/?token=T&url=' + encodeURIComponent('https://www.forebet.com/x'));
 });
