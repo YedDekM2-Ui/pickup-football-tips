@@ -11,7 +11,8 @@ const { FakeSpreadsheetApp } = require('./fakeSheet');
 
 const FILES = ['gas/Config.gs', 'gas/Compat.gs', 'gas/Sheets.gs', 'gas/Api.gs',
   'gas/Forebet.gs', 'gas/Live.gs', 'gas/Settle.gs', 'gas/Tg.gs',
-  'gas/FabScan.gs', 'gas/TalkFootball.gs', 'gas/FabValue.gs'];
+  'gas/FabScan.gs', 'gas/TalkFootball.gs', 'gas/FabValue.gs',
+  'gas/LotCore.gs', 'gas/Fabel5.gs'];   // 2 ตัวท้าย = ด่าน reply ใน tgHandle_ ที่อยู่ก่อนใบค่าคุ้ม
 
 const HEAD = ['เวลาเตือน','msg_id','match_id','ลีก','เจ้าบ้าน','เยือน','เตะเมื่อ',
   'ทายสกอร์','ฝั่ง','Prob','Coef','ค่าคุ้ม%','ชั้นความเข้ม','อ้างเข้า%',
@@ -294,4 +295,36 @@ test('/สถิติค่าคุ้ม ในแชท = ตอบข้อ
 
 test('เมนู /help ต้องมีบรรทัด /สถิติค่าคุ้ม', () => {
   ok(env().TG_MENU_.indexOf('/สถิติค่าคุ้ม') >= 0);
+});
+
+/* ---------- 5. fvCatchReply_ : เจ้าของตอบสกอร์ใต้ใบเอง (8 พ.ย. 69 เคยตอบ "ไม่เข้าใจ") ---------- */
+function replyMsg(mid, text) {
+  return { update_id: Date.now() + Math.floor(Math.random() * 1e6),
+    message: { chat: { id: 111 }, text, reply_to_message: { message_id: mid, text: '⚽ [JP] Jp2 · 12:00 A vs B' } } };
+}
+
+test('ตอบ "1-0 จบ" ใต้ใบค่าคุ้ม = เกรดใบนั้น ไม่ตก "ไม่เข้าใจ"', () => {
+  const g = env({ book: { FBVALUE: [HEAD, fvRow('m1', '1', 2.05, 'เข้ม', '2-0', null)] } });
+  g.tgHandle_(replyMsg(901, '1-0 จบ'), Date.now());
+  const r = graded(g, 1);
+  eq(r[14], '1-0');
+  eq(r[16], 'ถูก');
+  eq(g.__sent.length, 1);
+  eq(g.__sent[0].reply_to_message_id, 901);
+  ok(/^✅ เข้า — จบ 1-0 · ทายไว้ 2-0/.test(g.__sent[0].text), g.__sent[0].text);
+});
+
+test('ตอบใต้ใบค่าคุ้มที่เกรดไปแล้ว = บอกว่าเกรดแล้ว ไม่ทับผลเดิม', () => {
+  const g = env({ book: { FBVALUE: [HEAD,
+    fvRow('m1', '1', 1.85, 'เข้ม', '3-0', ['3-0', '1', 'ถูก', 'ตรง', 85])] } });
+  g.tgHandle_(replyMsg(901, '0-2'), Date.now());
+  eq(graded(g, 1)[16], 'ถูก');
+  ok(/เกรดไปแล้ว/.test(g.__sent[0].text), g.__sent[0].text);
+});
+
+test('ตอบใต้ใบค่าคุ้มแต่ไม่มีสกอร์ = บอกวิธีตอบ ไม่ใช่ "ไม่เข้าใจ"', () => {
+  const g = env({ book: { FBVALUE: [HEAD, fvRow('m1', '1', 1.85, 'เข้ม', '3-0', null)] } });
+  g.tgHandle_(replyMsg(901, 'จบแล้ว'), Date.now());
+  ok(/ตอบสกอร์จบเกม/.test(g.__sent[0].text), g.__sent[0].text);
+  eq(String(graded(g, 1)[16]), '');
 });

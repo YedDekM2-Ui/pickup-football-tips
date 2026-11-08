@@ -127,29 +127,67 @@ function fvGrade_(dataJson) {
     var hs = fvInt_(want[id].hs), gs = fvInt_(want[id].gs);
     if (hs == null || gs == null) continue;
 
-    var act = hs > gs ? '1' : (hs < gs ? '2' : 'X');
-    var side = String(v[i][FV_C.side - 1] || '').trim();
-    var ok = (side === act);
-    var coef = parseFloat(String(v[i][FV_C.coef - 1] || '0').replace(/[^\d.]/g, '')) || 0;
-    var ret = ok ? Math.round((coef - 1) * 1000) / 10 : -100;
-    var pred = String(v[i][FV_C.ps - 1] || '').trim();
-    var exact = (pred === (hs + '-' + gs)) ? 'ตรง' : '';
-
-    var row = i + 2;
-    sh.getRange(row, FV_C.ft).setNumberFormat('@');
-    sh.getRange(row, FV_C.ft, 1, 6).setValues([[hs + '-' + gs, act, fvMark_(ok), exact, ret, fvNow_()]]);
-
     n++;
-    if (ok) hit++;
-
-    var mid = fvInt_(v[i][FV_C.msg - 1]);
-    if (mid) {
-      fvSend_((ok ? '✅ เข้า' : '❌ ไม่เข้า') + ' — จบ ' + hs + '-' + gs +
-              (exact ? ' (สกอร์เป๊ะด้วย)' : (pred ? ' · ทายไว้ ' + pred : '')) +
-              '\n' + (ok ? 'กำไรไม้นี้ ' + ret + '%' : 'เสียไม้นี้ 100%'), mid);
-    }
+    if (fvGradeRow_(sh, i + 2, v[i], hs, gs)) hit++;
   }
   return 'fvgrade OK เกรด ' + n + ' ใบ (เข้า ' + hit + ')';
+}
+
+/** เกรดแถวเดียว + ตอบใต้ใบเดิม — ทางเดียวที่เขียนผลลงแท็บ FBVALUE
+    (fvGrade_ จากเครื่องขูด กับ fvCatchReply_ จากเจ้าของตอบเอง ต้องลงผลแบบเดียวกันเป๊ะ) */
+function fvGradeRow_(sh, row, rv, hs, gs) {
+  var act = hs > gs ? '1' : (hs < gs ? '2' : 'X');
+  var side = String(rv[FV_C.side - 1] || '').trim();
+  var ok = (side === act);
+  var coef = parseFloat(String(rv[FV_C.coef - 1] || '0').replace(/[^\d.]/g, '')) || 0;
+  var ret = ok ? Math.round((coef - 1) * 1000) / 10 : -100;
+  var pred = String(rv[FV_C.ps - 1] || '').trim();
+  var exact = (pred === (hs + '-' + gs)) ? 'ตรง' : '';
+
+  sh.getRange(row, FV_C.ft).setNumberFormat('@');
+  sh.getRange(row, FV_C.ft, 1, 6).setValues([[hs + '-' + gs, act, fvMark_(ok), exact, ret, fvNow_()]]);
+
+  var mid = fvInt_(rv[FV_C.msg - 1]);
+  if (mid) {
+    fvSend_((ok ? '✅ เข้า' : '❌ ไม่เข้า') + ' — จบ ' + hs + '-' + gs +
+            (exact ? ' (สกอร์เป๊ะด้วย)' : (pred ? ' · ทายไว้ ' + pred : '')) +
+            '\n' + (ok ? 'กำไรไม้นี้ ' + ret + '%' : 'เสียไม้นี้ 100%'), mid);
+  }
+  return ok;
+}
+
+/**
+ * เจ้าของตอบสกอร์ใต้ใบค่าคุ้ม (Reply) เช่น "1-0 จบ" → เกรดใบนั้นเลย
+ * ทำไมต้องมี: ใบค่าคุ้มขึ้นต้นด้วย ⚽ เหมือนใบเตือนบอลสด แต่จดคนละแท็บ
+ *   f5CatchReply_ หาในแท็บ FABEL5 ไม่เจอ → ตกไป "ไม่เข้าใจ" (เจอจริง 8 พ.ย. 69)
+ * คืน true = รับไปแล้ว (ตอบแล้ว) · false = ไม่ใช่ใบค่าคุ้ม ปล่อยให้ตัวอื่นรับต่อ
+ */
+function fvCatchReply_(chatId, msg) {
+  var rep = msg.reply_to_message;
+  if (!rep || !rep.message_id) return false;
+  var sh = sheetIfExists_(SHEETS.FV);          // ทางอ่าน — ห้ามสร้างแท็บเปล่า
+  if (!sh) return false;
+  var last = sh.getLastRow();
+  if (last < 2) return false;
+  var v = sh.getRange(2, 1, last - 1, FV_C.at).getValues();
+  var i = -1;
+  for (var k = v.length - 1; k >= 0; k--) {
+    if (String(v[k][FV_C.msg - 1]) === String(rep.message_id)) { i = k; break; }
+  }
+  if (i < 0) return false;
+
+  var mm = String(msg.text || '').match(/(\d{1,2})\s*[-:xX×–]\s*(\d{1,2})/);
+  if (!mm) {
+    fvSend_('✍️ ตอบสกอร์จบเกมใต้ใบนี้ เช่น  1-0  หรือ  1-0 จบ  (เจ้าบ้าน-เยือน)', rep.message_id);
+    return true;
+  }
+  var done = String(v[i][FV_C.judge - 1] || '').trim();
+  if (done) {
+    fvSend_('ใบนี้เกรดไปแล้ว: จบ ' + String(v[i][FV_C.ft - 1]) + ' → ' + done + ' (ไม่เกรดซ้ำ)', rep.message_id);
+    return true;
+  }
+  fvGradeRow_(sh, i + 2, v[i], parseInt(mm[1], 10), parseInt(mm[2], 10));
+  return true;
 }
 
 function fvMark_(ok) { return ok ? 'ถูก' : 'ผิด'; }

@@ -454,6 +454,12 @@ function tgHandle_(update, nowMs) {
       tgSend_(chat, 'เกรดใบเตือนไม่สำเร็จ: ' + truncate_(String(e1 && e1.message ? e1.message : e1), 200));
       return '';
     }
+    /* ตอบสกอร์ใต้ใบค่าคุ้มก่อนเกม (แท็บ FBVALUE) — ขึ้นต้น ⚽ เหมือนกันแต่คนละแท็บ */
+    try { if (fvCatchReply_(chat, msg)) return ''; }
+    catch (e2) {
+      tgSend_(chat, 'เกรดใบค่าคุ้มไม่สำเร็จ: ' + truncate_(String(e2 && e2.message ? e2.message : e2), 200));
+      return '';
+    }
   }
 
   var out;
