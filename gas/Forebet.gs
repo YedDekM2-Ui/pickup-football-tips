@@ -155,7 +155,7 @@ function fbLeague_(raw, row, id) {
   var full = fbLeagueFull_(raw, id) || fbLeagueFull_(row, id);
   if (full) return full;
   var s = String(raw || '');
-  var t = /class="[^"]*shortTag[^"]*"[^>]*>\s*([^<]{1,20}?)\s*</i.exec(s);
+  var t = /class=["'][^"']*shortTag[^"']*["'][^>]*>\s*([^<]{1,20}?)\s*</i.exec(s);
   if (t) return fbClean_(t[1]);
   var l = /predictions-1x2\/[^"']*["'][^>]*>\s*([^<]{2,40}?)\s*</i.exec(s);
   return l ? fbClean_(l[1]) : '';
@@ -163,7 +163,7 @@ function fbLeague_(raw, row, id) {
 
 /** 1X2 — ตัวเลขอยู่ใน span ซ้อน span: <span class="forepr"><span>1</span></span> */
 function fbWdl_(raw) {
-  var m = /class="[^"]*forepr[^"]*"[^>]*>[\s\S]{0,40}?([12X])\s*<\/span>/i.exec(String(raw || ''));
+  var m = /class=["'][^"']*forepr[^"']*["'][^>]*>[\s\S]{0,40}?([12X])\s*<\/span>/i.exec(String(raw || ''));
   return m ? m[1].toUpperCase() : '';
 }
 
@@ -179,7 +179,7 @@ function fbDate_(raw) {
 
 /** วัน-เวลาตามที่หน้าเว็บเขาโชว์เป๊ะๆ ไม่แปลงอะไรทั้งนั้น — เก็บไว้เป็นหลักฐานต้นทาง */
 function fbWhenText_(raw) {
-  var m = /class="[^"]*date_bah[^"]*"[^>]*>\s*([^<]{5,30}?)\s*</i.exec(String(raw || ''));
+  var m = /class=["'][^"']*date_bah[^"']*["'][^>]*>\s*([^<]{5,30}?)\s*</i.exec(String(raw || ''));
   return m ? fbClean_(m[1]) : '';
 }
 
@@ -255,7 +255,8 @@ function fbRowById_(html, id) {
   if (!key) return '';
   var at = -1;
   while ((at = s.indexOf(key, at + 1)) >= 0) {
-    var from = s.lastIndexOf('class="rcnt', at);
+    /* forebet สลับเครื่องหมายคำพูดได้ (พ.ย. 69 เปลี่ยน class="rcnt เป็น class='rcnt เงียบๆ → สกอร์เดา/% หายทุกใบ) → หาทั้ง 2 แบบ */
+    var from = Math.max(s.lastIndexOf('class="rcnt', at), s.lastIndexOf("class='rcnt", at));
     if (from < 0) continue;
     if (at - from > FB_WINDOW) continue;
     var chunk = s.slice(from, from + FB_WINDOW);
@@ -267,7 +268,7 @@ function fbRowById_(html, id) {
 /** สกอร์ที่เดา — มี 2 ที่ในแถว (แบบมือถือกับแบบตาราง) เอาอันแรกที่อ่านออกเป็นตัวเลขจริง */
 function fbScore_(row) {
   var s = String(row || '');
-  var re = /class="[^"]*ex_sc[^"]*"[^>]*>([\s\S]{0,120}?)<\/(?:div|span)>/gi, m;
+  var re = /class=["'][^"']*ex_sc[^"']*["'][^>]*>([\s\S]{0,120}?)<\/(?:div|span)>/gi, m;
   while ((m = re.exec(s))) {
     var n = /(\d{1,2})\s*[-–:]\s*(\d{1,2})/.exec(fbStrip_(m[1]));
     if (n) return n[1] + '-' + n[2];
@@ -278,7 +279,7 @@ function fbScore_(row) {
 /** เปอร์เซ็นต์ — เขาให้มา 3 ตัวเรียง 1 / X / 2 ต้องหยิบตัวที่ตรงกับผลที่เขาเดา
     ไม่รู้ว่าเขาเดาอะไร = ไม่หยิบ ดีกว่าหยิบผิดตัว */
 function fbPct_(row, wdl) {
-  var m = /class="[^"]*fprc[^"]*"[^>]*>([\s\S]{0,200}?)<\/div>/i.exec(String(row || ''));
+  var m = /class=["'][^"']*fprc[^"']*["'][^>]*>([\s\S]{0,200}?)<\/div>/i.exec(String(row || ''));
   if (!m) return 0;
   var nums = fbStrip_(m[1]).match(/\d{1,3}/g) || [];
   if (nums.length < 3) return 0;
@@ -292,7 +293,7 @@ function fbPct_(row, wdl) {
 /** เปอร์เซ็นต์ทั้งชุด 1/X/2 -> "42/38/20" (เจ้าของสั่งให้โชว์ครบ ไม่ใช่ตัวเดียว)
     ไม่ครบ 3 ตัว = ปล่อยว่างทั้งช่อง ห้ามตัดมาครึ่งๆ ให้คนอ่านเดาเอง */
 function fbPct3_(row) {
-  var m = /class="[^"]*fprc[^"]*"[^>]*>([\s\S]{0,200}?)<\/div>/i.exec(String(row || ''));
+  var m = /class=["'][^"']*fprc[^"']*["'][^>]*>([\s\S]{0,200}?)<\/div>/i.exec(String(row || ''));
   if (!m) return '';
   var nums = fbStrip_(m[1]).match(/\d{1,3}/g) || [];
   if (nums.length < 3) return '';
@@ -302,7 +303,7 @@ function fbPct3_(row) {
 /** ราคา — ของเขาเป็นแบบอเมริกันได้ (-118) กฎข้อ 6 ห้ามแปลง ไม่ใช่ทศนิยมก็ปล่อย 0
     และต้องอ่านจากช่องราคาเท่านั้น (เลข 2.74 ในแถวคือ "ค่าเฉลี่ยประตู" หน้าตาเหมือนราคามาก) */
 function fbOdds_(row) {
-  var m = /class="[^"]*prmod[^"]*"[^>]*>([\s\S]{0,400}?)<\/div>/i.exec(String(row || ''));
+  var m = /class=["'][^"']*prmod[^"']*["'][^>]*>([\s\S]{0,400}?)<\/div>/i.exec(String(row || ''));
   if (!m) return 0;
   var n = /(?:^|[^\d.])([1-9]\d?\.\d{2})(?!\d)/.exec(fbStrip_(m[1]));
   if (!n) return 0;
@@ -330,7 +331,7 @@ function fbMarket_(html, id, market) {
   var head = s.slice(Math.max(0, at - FB_MKT_HEAD), at);
   var tail = s.slice(at, at + FB_MKT_TAIL);
 
-  var pred = '', fi = head.lastIndexOf('class="forepr');
+  var pred = '', fi = Math.max(head.lastIndexOf('class="forepr'), head.lastIndexOf("class='forepr"));
   if (fi >= 0) {
     var pm = /<span>([\s\S]{0,60}?)<\/span>/i.exec(head.slice(fi));
     if (pm) pred = fbClean_(fbStrip_(pm[1]));
@@ -419,7 +420,7 @@ function fbHtFt_(html, id) {
   var head = s.slice(Math.max(0, at - FB_MKT_HEAD), at);
   var hi = head.lastIndexOf('prht');
   if (hi >= 0) {
-    var m = /class="[^"]*forepr[^"]*"[^>]*>([\s\S]{0,60}?)<\/span>/i.exec(head.slice(hi));
+    var m = /class=["'][^"']*forepr[^"']*["'][^>]*>([\s\S]{0,60}?)<\/span>/i.exec(head.slice(hi));
     if (m) out.ht = fbClean_(fbStrip_(m[1]));
   }
   return out;
@@ -797,12 +798,13 @@ function fbFixWhen_(snap) {
 
 /* ช่องตลาดที่ชีตกลืนเป็นวันที่ได้ ("1/1" -> 1 ม.ค. · "1-0" -> 1 ต.ค.)
    กลืนไปแล้วอ่านกลับไม่ได้ noDate_ จึงคืนค่าว่าง = การ์ดโชว์ "HT/FT 17" ห้วนๆ ไม่มี (1/1) */
-var FB_MKT_FIX_ = ['เดาสกอร์', 'เรท Over', 'เรท BTTS YES', 'HT เดาผล', 'HT %', 'HT เรท',
+var FB_MKT_FIX_ = ['เดาสกอร์', 'เปอร์เซ็นต์', 'เรท Over', 'เรท BTTS YES', 'HT เดาผล', 'HT %', 'HT เรท',
                    '1X2 %', 'Over %', 'BTTS YES %', 'DB %', 'DB เดาผล', 'HT/FT %', 'HT/FT เดาผล'];
 
 /** ช่องนี้เสียไหม — ว่าง หรือ โดนชีตกลืนเป็น Date ไปแล้ว */
-function fbCellBad_(v) {
+function fbCellBad_(v, f) {
   if (v instanceof Date) return true;
+  if (f === 'เปอร์เซ็นต์') return !(Number(v) > 0);   /* ช่องนี้เป็นตัวเลข อ่านไม่ออก = 0 ไม่ใช่ค่าว่าง (พ.ย. 69 ค้าง 0 ทุกใบ) */
   return String(v === null || v === undefined ? '' : v).trim() === '';
 }
 
@@ -833,7 +835,7 @@ function fbFixMarkets_(snap) {
     for (i = 0; i < FB_MKT_FIX_.length; i++) {
       f = FB_MKT_FIX_[i];
       if (col[f] === undefined) continue;
-      if (fbCellBad_(o[f])) jobs.push({ r: r, c: col[f], f: f });
+      if (fbCellBad_(o[f], f)) jobs.push({ r: r, c: col[f], f: f });
     }
   }
   if (!jobs.length) return 0;
@@ -846,6 +848,10 @@ function fbFixMarkets_(snap) {
     var v = snap[jobs[i].f];
     if (v === null || v === undefined || String(v).trim() === '') continue;
     var rg = sh.getRange(jobs[i].r + 1, jobs[i].c + 1, 1, 1);
+    if (jobs[i].f === 'เปอร์เซ็นต์') {   /* ตัวเลขล้วน เก็บเป็นเลขเหมือนตอนลงแถวใหม่ */
+      if (!(Number(v) > 0)) continue;
+      rg.setValues([[Number(v)]]); fixed++; continue;
+    }
     rg.setNumberFormat('@');   /* ไม่ตั้งเป็นข้อความก่อน ชีตกลืน "1/1" เป็นวันที่ซ้ำอีกรอบ = ซ่อมเสียเปล่า */
     rg.setValues([[String(v)]]);
     fixed++;
