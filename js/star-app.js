@@ -382,7 +382,7 @@ function applyTime_(d, rt) {
 }
 /** ข้อความเตือนเวลา (ว่าง = ใช้ได้) */
 function timeWarn_(d) {
-  if (d.timeBad && d.timeBad !== '?') return 'ผิดเวลา — รูปนี้ ' + d.timeBad + ' น. รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว) แคปใหม่ให้ตรงเวลา';
+  if (d.timeBad && d.timeBad !== '?') return 'คุณอัพผิดฤกษ์ — รูปนี้ ' + d.timeBad + ' น. รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว) แคปใหม่ให้ตรงเวลา';
   if (!kindOfTime_(d.time) && !(d.editOf && d.time)) return d.timeBad === '?' ? 'อ่านเวลาในรูปไม่ได้ — เลือกเวลาเองด้านล่าง (15:35 ไทย / 20:25 ลาว)' : 'ยังไม่มีเวลา — เลือก 15:35 (ไทย) หรือ 20:25 (ลาว)';
   return '';
 }
@@ -534,6 +534,8 @@ function gotRead_(r, diag) {
   /* อ่านรูปใหม่ระหว่างแก้ฟอร์ม = เก็บชนิด/เวลาที่เลือกไว้ ไม่รีเซ็ต */
   if (S.draft) { d.kind = S.draft.kind || d.kind; d.time = S.draft.time || d.time; }
   if (r.ok) applyTime_(d, r.time);   /* เวลาบนหัวการ์ดชนะทุกอย่าง: ชนิด + เวลา + วันที่ */
+  /* เจ้าของสั่ง: ผิดเวลา = เตือนเด้งทันทีตอนอ่านรูป ไม่ต้องรอกดเก็บ */
+  if (d.timeBad && d.timeBad !== '?') setTimeout(function () { alert('⚠️ ' + timeWarn_(d)); }, 50);
   if (r.ok) {
     d.rasi = r.rasi; d.lagna = r.lagna;
     if (r.center.a && r.center.b) d.center = r.center.a + '/' + r.center.b;
