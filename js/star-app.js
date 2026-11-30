@@ -364,59 +364,33 @@ function whyBox_(p) {
 
 /* ---------------- แท็บ: ส่งดาว ---------------- */
 /* ---------- ชนิดดวงตามเวลาในรูป (เจ้าของสั่ง 30 พ.ย. 69) ----------
-   วันที่ 1/16 ส่งดาว 2 ครั้งวันเดียวกัน: ไทย 15:35 · ลาว 20:25 → ชนิดต้องมาจาก "เวลาในรูป" อย่างเดียว
-   ห้ามมาจากแท็บที่เปิดค้างไว้ (เคยเสี่ยงลงดาวไทยเป็นลาวแล้วทับกัน)
-   เส้นแบ่ง 18:00: ก่อนนั้น = ไทย · ตั้งแต่ 18:00 = ลาว */
-function kindOfTime_(t) {
-  var m = /^(\d{1,2}):(\d{2})/.exec(String(t || ''));
-  if (!m) return '';
-  return (+m[1] * 60 + +m[2]) < 18 * 60 ? 'thai' : 'lao';
-}
-/** เวลาที่ถ่าย/แคปรูป → { date:'YYYY-MM-DD', time:'HH:MM', src } หรือ null
-    1) ข้อมูลในไฟล์ (EXIF/XMP ของรูปแคปจอ: "2026:12:01 15:35:10" หรือ "2026-12-01T15:35:10")
-    2) ไม่มี → เวลาไฟล์ (lastModified) */
-function picTime_(file) {
-  var fromMs = function (ms, src) {
-    if (!ms) return null;
-    var z = new Date(ms + 7 * 3600000).toISOString();   /* เวลาไทย */
-    return { date: z.slice(0, 10), time: z.slice(11, 16), src: src };
-  };
-  var fallback = function () { return fromMs(file && file.lastModified, 'เวลาไฟล์'); };
-  if (!file || typeof file.slice !== 'function' || typeof FileReader === 'undefined') return Promise.resolve(fallback());
-  return new Promise(function (ok) {
-    var fr = new FileReader();
-    fr.onload = function () {
-      var u8 = new Uint8Array(fr.result), s = '';
-      for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
-      ok(picTimeText_(s) || fallback());
-    };
-    fr.onerror = function () { ok(fallback()); };
-    fr.readAsArrayBuffer(file.slice(0, 262144));
-  });
-}
-/** หาวันเวลาในข้อความดิบของไฟล์ — เอาตัวแรกที่ปีสมเหตุสมผล (เวลาใน EXIF/XMP ของมือถือ = เวลาเครื่อง = เวลาไทยอยู่แล้ว) */
-function picTimeText_(s) {
-  var re = /(20[2-4]\d)[:\-](\d{2})[:\-](\d{2})[T ](\d{2}):(\d{2})/g, m;
-  while ((m = re.exec(String(s || '')))) {
-    if (+m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 && +m[4] < 24) {
-      return { date: m[1] + '-' + m[2] + '-' + m[3], time: m[4] + ':' + m[5], src: 'ข้อมูลในรูป' };
-    }
-  }
-  return null;
-}
-/** ใส่ชนิด/เวลา/วันที่จากรูปลงร่าง — วันในรูปเป็นวันออกของชนิดนั้น = ใช้วันนั้น · ไม่ใช่ = งวดถัดไปของชนิดนั้น */
-function applyPicTime_(d, pt) {
-  if (!pt || !kindOfTime_(pt.time)) return;
-  d.time = pt.time; d.kind = kindOfTime_(pt.time); d.timeSrc = pt.src;
+   วันที่ 1/16 ส่งดาว 2 ครั้งวันเดียวกัน ต่างกันแค่เวลาบนหัวการ์ด → ชนิดมาจาก "เวลาในรูป" อย่างเดียว
+   รับแค่ 15:35 (ไทย) กับ 20:25 (ลาว) เวลาอื่น = ผิดเวลา ไม่รับ
+   ตัวอ่านเวลาอยู่ที่ srTime_ (star-read.js) · เวลาในไฟล์รูปใช้ไม่ได้ (รูปที่เจ้าของส่งมาแคปตอน 22:35 ทั้ง 2 ใบ) */
+var ST_TIME_OK = { '15:35': 'thai', '20:25': 'lao' };
+function kindOfTime_(t) { return ST_TIME_OK[String(t || '').trim()] || ''; }
+/** เวลาที่อ่านจากรูป → ใส่ชนิด/เวลา/วันที่ลงร่าง
+    rt = r.time จากตัวอ่าน: {text, ok} · null = หาบรรทัดเวลาไม่เจอ */
+function applyTime_(d, rt) {
+  d.timeBad = ''; d.timeSrc = '';
+  if (!rt) { d.timeBad = '?'; d.time = ''; return; }                  /* อ่านไม่ได้ → ให้เลือกเองจาก 2 ตัว */
+  if (!rt.ok) { d.timeBad = rt.text; d.time = ''; return; }           /* อ่านได้แต่ไม่ใช่ 15:35/20:25 = ผิดเวลา */
+  d.time = rt.text; d.kind = kindOfTime_(rt.text); d.timeSrc = 'ตัวเลขในรูป';
   if (d.editOf) return;   /* ดวงที่กดแก้มา วันที่เดิมห้ามขยับ */
-  d.date = scIsDraw_(d.kind, pt.date) ? pt.date : scNextDraw_(d.kind, new Date(Date.parse(pt.date + 'T' + pt.time + ':00+07:00')));
+  if (!scIsDraw_(d.kind, d.date)) d.date = scNextDraw_(d.kind);
   d.lunar = scLunarText_(scLunarGuess_(d.date));
+}
+/** ข้อความเตือนเวลา (ว่าง = ใช้ได้) */
+function timeWarn_(d) {
+  if (d.timeBad && d.timeBad !== '?') return 'ผิดเวลา — รูปนี้ ' + d.timeBad + ' น. รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว) แคปใหม่ให้ตรงเวลา';
+  if (!kindOfTime_(d.time) && !(d.editOf && d.time)) return d.timeBad === '?' ? 'อ่านเวลาในรูปไม่ได้ — เลือกเวลาเองด้านล่าง (15:35 ไทย / 20:25 ลาว)' : 'ยังไม่มีเวลา — เลือก 15:35 (ไทย) หรือ 20:25 (ลาว)';
+  return '';
 }
 
 function blankDraft_(iso) {
   var r = []; for (var i = 0; i < 12; i++) r.push([]);
   var lu = scLunarGuess_(iso);
-  return { date: iso, kind: S.kind, time: ST_TIME[S.kind], rasi: r, lagna: -1, center: '', lunar: scLunarText_(lu), moved: '', special: '', note: '', read: null, ask: [] };
+  return { date: iso, kind: S.kind, time: '', rasi: r, lagna: -1, center: '', lunar: scLunarText_(lu), moved: '', special: '', note: '', read: null, ask: [] };
 }
 
 function viewUpload_() {
@@ -444,6 +418,8 @@ function viewUpload_() {
   h.push('<div class="card"><h3>ตรวจดวงก่อนบันทึก<span class="sub">แก้ราศีของดาวได้ทุกดวง</span></h3>' +
     '<div class="chartbox">' + chartSvg_(d, {}) + '</div>');
   if (d.read && d.read.unsure && !asks.length) h.push('<div class="warn">มี ' + d.read.unsure + ' ตัวที่อ่านไม่ชัด — เทียบกับรูปจริงอีกที</div>');
+  var tw = timeWarn_(d);
+  if (tw) h.push('<div class="warn">⏰ ' + esc(tw) + '</div>');
   if (missing.length) h.push('<div class="warn">ยังขาดดาว: ' + missing.map(function (x) { return SC_PL[x] + '(' + x + ')'; }).join(' ') + '</div>');
   var opts = function (sel) {
     var s = '<option value="-1"' + (sel < 0 ? ' selected' : '') + '>—</option>';
@@ -461,8 +437,11 @@ function viewUpload_() {
     '<label class="fld">วันที่ของดวง' + dateSelect_('f_date', chartDateList_(d.date, d.kind), d.date) + '</label>' +
     '<label class="fld">ดวงนี้ใช้กับ (ตามเวลาในรูป)<select id="f_kind" disabled><option value="lao"' + (d.kind === 'lao' ? ' selected' : '') + '>หวยลาว (เวลา 18:00 ขึ้นไป · แคป 20:25)</option>' +
       '<option value="thai"' + (d.kind === 'thai' ? ' selected' : '') + '>หวยไทย (ก่อน 18:00 · แคป 15:35)</option></select></label>' +
-    '<label class="fld">เวลาในรูปปฏิทิน' + (d.timeSrc ? ' <span class="muted">(อ่านจาก' + esc(d.timeSrc) + ')</span>' : ' <span class="muted">(แก้ได้ ชนิดเปลี่ยนตาม)</span>') +
-      '<input type="time" id="f_time" value="' + esc(d.time || '') + '"></label>' +
+    '<label class="fld">เวลาในรูปปฏิทิน' + (d.timeSrc ? ' <span class="muted">(อ่านจาก' + esc(d.timeSrc) + ')</span>' : '') +
+      '<select id="f_time"' + (d.timeSrc ? ' disabled' : '') + '><option value="">— เลือกเวลา —</option>' +
+      Object.keys(ST_TIME_OK).concat(d.editOf && d.time && !ST_TIME_OK[d.time] ? [d.time] : []).map(function (t) {
+        return '<option value="' + t + '"' + (d.time === t ? ' selected' : '') + '>' + t + (ST_TIME_OK[t] ? (ST_TIME_OK[t] === 'thai' ? ' หวยไทย' : ' หวยลาว') : ' (เวลาเดิมของดวงนี้)') + '</option>';
+      }).join('') + '</select></label>' +
     '<label class="fld">เลขกลางดวง (พิมพ์ 2724 ได้ 27/24)<input id="f_center" inputmode="numeric" maxlength="5" value="' + esc(d.center) + '"></label>' +
     '<label class="fld">จันทรคติ<input id="f_lunar" value="' + esc(d.lunar) + '"></label>' +
     '<label class="fld">ดาวย้ายวันนี้<select id="f_moved"><option value="">ไม่มีดาวย้าย</option>' +
@@ -529,7 +508,7 @@ function withTimeout_(p, ms) {
 function readPic_(file) {
   var msg = $('readmsg');
   msg.textContent = 'กำลังแกะดาวจากรูป…';
-  var url = URL.createObjectURL(file), im = new Image(), tp = picTime_(file);
+  var url = URL.createObjectURL(file), im = new Image();
   im.onload = function () {
     /* Safari บางทีวาดรูปก่อนถอดรูปเสร็จ = ได้ผืนดำ → รอ decode() ให้จบก่อนเสมอ */
     /* ทั้ง decode() และ createImageBitmap ค้างเงียบได้ในบางเบราว์เซอร์ (เจอใน Chrome headless) → จับเวลา 2 วิ ค้างก็ไปต่อ */
@@ -542,19 +521,19 @@ function readPic_(file) {
       if (bm) srcs.push({ name: 'bmp', el: bm, w: bm.width, h: bm.height });
       var out = readTries_(srcs);
       URL.revokeObjectURL(url);
-      tp.then(function (pt) { gotRead_(out.r, out.diag, pt); });
+      gotRead_(out.r, out.diag);
     });
   };
   im.onerror = function () { msg.textContent = 'เปิดรูปนี้ไม่ได้ ลองแคปใหม่อีกที'; };
   im.src = url;
 }
 
-function gotRead_(r, diag, pt) {
+function gotRead_(r, diag) {
   var iso = (S.draft && S.draft.date) || defaultChartDate_();
   var d = blankDraft_(iso), cv = r.cv;
   /* อ่านรูปใหม่ระหว่างแก้ฟอร์ม = เก็บชนิด/เวลาที่เลือกไว้ ไม่รีเซ็ต */
   if (S.draft) { d.kind = S.draft.kind || d.kind; d.time = S.draft.time || d.time; }
-  applyPicTime_(d, pt);   /* เวลาในรูปชนะทุกอย่าง: ชนิด + เวลา + วันที่ */
+  if (r.ok) applyTime_(d, r.time);   /* เวลาบนหัวการ์ดชนะทุกอย่าง: ชนิด + เวลา + วันที่ */
   if (r.ok) {
     d.rasi = r.rasi; d.lagna = r.lagna;
     if (r.center.a && r.center.b) d.center = r.center.a + '/' + r.center.b;
@@ -657,7 +636,7 @@ function bindUpload_() {
   });
   /* แก้เวลาเอง = ชนิดเปลี่ยนตาม (กล่องชนิดล็อกไว้ ห้ามเลือกเอง) */
   $('f_time').onchange = function () {
-    syncFields_(); S.draft.timeSrc = '';
+    syncFields_(); S.draft.timeSrc = ''; S.draft.timeBad = S.draft.timeBad === '?' ? '?' : '';
     if (!S.draft.editOf && !scIsDraw_(S.draft.kind, S.draft.date)) {
       S.draft.date = scNextDraw_(S.draft.kind);
       S.draft.lunar = scLunarText_(scLunarGuess_(S.draft.date));
@@ -686,12 +665,14 @@ function syncFields_() {
   var d = S.draft; if (!d || !$('f_date')) return;
   d.date = $('f_date').value || d.date; d.center = $('f_center').value.trim();
   d.lunar = $('f_lunar').value.trim(); d.moved = $('f_moved').value;
-  d.special = $('f_special').value.trim(); d.note = $('f_note').value.trim(); d.time = $('f_time').value || d.time || ST_TIME[d.kind]; d.kind = kindOfTime_(d.time) || $('f_kind').value;
+  d.special = $('f_special').value.trim(); d.note = $('f_note').value.trim(); d.time = $('f_time').value || (d.timeSrc ? d.time : ''); d.kind = kindOfTime_(d.time) || d.kind;
 }
 
 function saveDraft_() {
   syncFields_();
   var d = S.draft, b = $('save');
+  var tw = timeWarn_(d);
+  if (tw) { toast(tw); return; }   /* เวลาไม่ใช่ 15:35/20:25 = ไม่รับ (เจ้าของสั่ง 30 พ.ย. 69) */
   /* กันดวงทับกันเงียบ ๆ: วัน+ชนิดนี้มีดวงอยู่แล้ว และไม่ได้กดแก้ดวงนั้นมา = ถามก่อนเสมอ */
   var old = charts_().filter(function (c) { return c.date === d.date && (c.kind || '') === d.kind; })[0];
   if (old && d.editOf !== d.date + '|' + d.kind &&

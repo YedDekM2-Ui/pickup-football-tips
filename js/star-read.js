@@ -280,11 +280,83 @@ function srClassify_(feat, templates) {
   return best;
 }
 
+/* ---------- เวลาบนหัวการ์ด ("15:35 น." ใต้วันที่) — เจ้าของสั่ง 30 พ.ย. 69 ----------
+   วันที่ 1/16 ส่งดาว 2 ใบวันเดียวกัน ต่างกันแค่เวลานี้ → ชนิดดาวตัดสินจากตรงนี้เท่านั้น
+   (เวลาในไฟล์ใช้ไม่ได้: รูปที่ส่งมาแคปตอน 22:35 ทั้งคู่)
+   ตำแหน่ง: วัดจากรูปจริง บรรทัดเวลาอยู่ที่ cy − 5.3s … cy − 4.85s (s = ขนาดช่องกลางดวง) กว้าง cx ± 1.5s
+   — เหนือเส้นคั่น (−4.77s) ใต้บรรทัดวันที่ (−5.37s) · ปุ่ม "กำหนดเวลา" สีแดงอยู่ไกลกว่า +2.2s ไม่โดน */
+var SR_TIME_OK = ['15:35', '20:25'];
+/* วัดจากรูปจริงย่อ/ขยาย 0.6–1.98 เท่า: ตัวที่ถูกห่างแม่แบบ ≤ 5.3 · ตัวผิดที่ใกล้สุด ≥ 5.27 แต่ "ถูก < ผิด" ทุกกรณี
+   → ตัดสินด้วยตัวที่ใกล้สุด + ต้องห่างตัวอื่น ≥ SR_TIME_GAP · ไกลเกิน SR_TIME_SURE ต้องให้แม่แบบในดวงอ่านได้ตัวเดียวกันด้วย */
+var SR_TIME_MAX = 5.5, SR_TIME_GAP = 0.7, SR_TIME_SURE = 3.0;
+
+function srTimeBlobs_(img, g) {
+  var W = img.width, H = img.height, d = img.data;
+  var xa = Math.max(0, Math.round(g.cx - 1.5 * g.s)), xb = Math.min(W - 1, Math.round(g.cx + 1.5 * g.s));
+  var ya = Math.max(0, Math.round(g.cy - 5.3 * g.s)), yb = Math.min(H - 1, Math.round(g.cy - 4.85 * g.s));
+  if (yb <= ya || xb <= xa) return [];
+  var bw = xb - xa + 1, bh = yb - ya + 1, on = new Uint8Array(bw * bh), seen = new Uint8Array(bw * bh), out = [];
+  for (var y = ya; y <= yb; y++) for (var x = xa; x <= xb; x++) if (srBright_(d, (y * W + x) * 4)) on[(y - ya) * bw + x - xa] = 1;
+  for (var i = 0; i < on.length; i++) {
+    if (!on[i] || seen[i]) continue;
+    var st = [i], px = [], x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+    seen[i] = 1;
+    while (st.length) {
+      var c = st.pop(), cx = c % bw, cy = (c - cx) / bw, X = cx + xa, Y = cy + ya;
+      px.push([X, Y]);
+      if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y;
+      for (var oy = -1; oy <= 1; oy++) for (var ox = -1; ox <= 1; ox++) {
+        var nx = cx + ox, ny = cy + oy;
+        if (nx < 0 || ny < 0 || nx >= bw || ny >= bh) continue;
+        var ni = ny * bw + nx;
+        if (on[ni] && !seen[ni]) { seen[ni] = 1; st.push(ni); }
+      }
+    }
+    out.push({ x0: x0, y0: y0, x1: x1, y1: y1, px: px });
+  }
+  return out.sort(function (a, b) { return a.x0 - b.x0; });
+}
+
+/**
+ * อ่านเวลา → { text:'15:35', ok:true } · เวลาอื่น { text:'15:45'|'??:??', ok:false } · หาบรรทัดไม่เจอ = null
+ * ok = ตรง 15:35/20:25 และทุกหลักเหมือนแม่แบบเวลา (STAR_TIME_TPL) ใกล้กว่า SR_TIME_MAX
+ * หลักที่ไม่เหมือนแม่แบบเวลา (เช่น 4 6 7 8 9) อ่านด้วยแม่แบบในดวงแทน ไว้บอกเจ้าของว่า "รูปนี้เวลาเท่าไหร่"
+ */
+function srTime_(img, g, timeTpl, starTpl) {
+  var bl = srTimeBlobs_(img, g);
+  if (bl.length < 4) return null;
+  var mh = 0; bl.forEach(function (b) { mh = Math.max(mh, b.y1 - b.y0 + 1); });
+  if (mh < g.s * 0.12) return null;
+  var tall = [], dots = [];
+  bl.forEach(function (b) {
+    var h = b.y1 - b.y0 + 1;
+    if (h >= 0.8 * mh) tall.push(b); else if (h <= 0.25 * mh && (b.x1 - b.x0 + 1) <= 0.4 * mh) dots.push(b);
+  });
+  if (tall.length < 4) return null;
+  var dig = tall.slice(0, 4);
+  /* ต้องมีโคลอน (จุด 2 จุดซ้อนกัน) อยู่ระหว่างหลักที่ 2 กับ 3 */
+  var colon = dots.filter(function (b) { return b.x0 >= dig[1].x1 - 1 && b.x1 <= dig[2].x0 + 1; });
+  if (colon.length < 2) return null;
+  var txt = '', good = true, far = 0;
+  dig.forEach(function (b) {
+    var f = srFeat_(b), best = {}, o = srClassify_(f, starTpl || []);
+    (timeTpl || []).forEach(function (t) { var dd = srDist_(f, t.f); if (best[t.ch] === undefined || dd < best[t.ch]) best[t.ch] = dd; });
+    var ord = Object.keys(best).sort(function (a, c) { return best[a] - best[c]; });
+    var ch = ord[0], dist = ch === undefined ? 1e9 : best[ch], gap = ord.length > 1 ? best[ord[1]] - dist : 9;
+    var sure = ch !== undefined && dist <= SR_TIME_MAX && gap >= SR_TIME_GAP && (dist <= SR_TIME_SURE || o.ch === ch);
+    if (sure) { txt += ch; far = Math.max(far, dist); return; }
+    good = false;
+    txt += /^[0-9]$/.test(o.ch) ? o.ch : '?';   /* ไม่ใช่ตัวในแม่แบบเวลา → ให้แม่แบบในดวงอ่าน ไว้บอกว่ารูปนี้เวลาเท่าไหร่ */
+  });
+  var text = txt.slice(0, 2) + ':' + txt.slice(2);
+  return { text: text, ok: good && SR_TIME_OK.indexOf(text) >= 0, far: Math.round(far * 100) / 100 };
+}
+
 /**
  * อ่านรูปดวง → {ok, rasi:[[ตัวเลข]x12], lagna, center:{a,b}, special:{ฟ้า:[],เหลือง:[]}, unsure:n, geom}
  * ดาว: '0'..'9' · ลัคนา: 'ล'
  */
-function starRead(img, templates) {
+function starRead(img, templates, timeTpl) {
   var g = srGeom_(img);
   if (!g) return { ok: false, error: 'หาตารางดวงในรูปไม่เจอ — ต้องเป็นรูปหน้าจอ "ปฏิทินโหร 100 ปี รายวัน"' };
   var blobs = srBlobs_(img, g);
@@ -367,12 +439,14 @@ function starRead(img, templates) {
       }
     });
   });
-  return { ok: true, rasi: cells, lagna: lagna, center: center, ask: ask,
+  var tt = timeTpl || (typeof STAR_TIME_TPL !== 'undefined' ? STAR_TIME_TPL : []), time = null;
+  try { time = srTime_(img, g, tt, templates); } catch (e) { time = null; }   /* อ่านเวลาพังห้ามลากการอ่านดาวพัง */
+  return { ok: true, rasi: cells, lagna: lagna, center: center, ask: ask, time: time,
            special: { 'ฟ้า': blue, 'เหลือง': yellow }, unsure: unsure, geom: g,
            blobs: blobs.map(function (b) { return { ch: b.ch, r: b.r, x: Math.round(b.cx), y: Math.round(b.cy), d: Math.round(b.dist * 100) / 100, col: b.col, fixed: !!b.fixed }; }) };
 }
 
 if (typeof module !== 'undefined') {
   module.exports = { starRead: starRead, srGeom_: srGeom_, srLines_: srLines_, srPickSquare_: srPickSquare_, srBlobs_: srBlobs_, srFeat_: srFeat_,
-                     srRasiAt_: srRasiAt_, srClassify_: srClassify_, srClassifyBlob_: srClassifyBlob_, srRot_: srRot_, SR_RASI: SR_RASI };
+                     srRasiAt_: srRasiAt_, srClassify_: srClassify_, srTime_: srTime_, srTimeBlobs_: srTimeBlobs_, SR_TIME_OK: SR_TIME_OK, srClassifyBlob_: srClassifyBlob_, srRot_: srRot_, SR_RASI: SR_RASI };
 }
