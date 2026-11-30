@@ -231,6 +231,36 @@ function helpCard_(kind) {
 }
 
 /* ---------------- แท็บ: ทำนาย ---------------- */
+/* ---------------- เตือนท่า (การ์ดบนหน้าทำนาย + ส่งเทเลแกรมตอนเก็บดาว) ---------------- */
+function alertCard_(kind, al) {
+  var dt = function (iso) { return thDate(iso); };
+  var li = [];
+  if (al.same.length) li.push('<li><span class="n">🔁</span><span><b>ท่าเดิมกลับมา</b> — จันทร์กับลัคนาอยู่ราศีเดียวกับงวดนี้:<br>' +
+    al.same.slice(0, 6).map(function (x) { return esc(dt(x.date)) + ' = <b>' + esc(x.res) + '</b>'; }).join('<br>') + '</span></li>');
+  else if (al.near.length) li.push('<li><span class="n">↪️</span><span><b>ท่าใกล้เคียง</b> — จันทร์ราศีเดิม หรือดวงคล้ายกัน:<br>' +
+    al.near.slice(0, 5).map(function (x) { return esc(dt(x.date)) + ' = <b>' + esc(x.res) + '</b>'; }).join('<br>') + '</span></li>');
+  else li.push('<li><span class="n">🆕</span><span>ท่านี้ยังไม่เคยมีในสมุด (ไม่มีงวดเก่าให้เทียบ)</span></li>');
+  if (al.hot.length) li.push('<li><span class="n">' + al.hot.map(function (h) { return h.d; }).join('') + '</span><span>เลขที่ท่านี้เคยให้ ' +
+    al.hot.map(function (h) { return h.d + ' (' + h.n + '/' + h.of + ' งวด)'; }).join(' · ') + '</span></li>');
+  if (al.cold.length && al.cold.length <= 4) li.push('<li><span class="n bad">' + al.cold.join('') + '</span><span>ไม่เคยออกเลยในท่านี้ (' + al.used + ' งวด)</span></li>');
+  if (al.changes.length) li.push('<li><span class="n">🔄</span><span><b>เปลี่ยนท่า</b>จาก ' + esc(dt(al.prevDate)) + '<br>' +
+    al.changes.slice(0, 8).map(esc).join('<br>') + (al.changes.length > 8 ? '<br><span class="muted">และอีก ' + (al.changes.length - 8) + ' อย่าง</span>' : '') + '</span></li>');
+  if (al.hams.length) li.push('<li><span class="n">หาม</span><span>' + al.hams.join(' ') + '<br><span class="muted">ดาวเล็งกันไว้หัว-ท้าย ดาวประจำวันกดกลาง</span></span></li>');
+  if (al.dead.length) li.push('<li><span class="n bad">' + al.dead.map(function (x) { return x.d; }).join('') + '</span><span>เลขดับ — ' + esc(al.dead[0].why) + '</span></li>');
+  return '<div class="card"><h3>🔔 เตือนท่า<span class="sub">ดาว ' + esc(dt(al.chartDate)) + ' เทียบทุกงวดในสมุด</span></h3><ul class="list">' + li.join('') + '</ul>' +
+    '<div class="muted" style="margin-top:6px">ท่าเก่าแต่ละท่ามีไม่กี่งวด ใช้ประกอบการดู ไม่ใช่ทีเด็ด · ยิ่งส่งดาวต่อเนื่อง ยิ่งมีงวดให้เทียบ</div></div>';
+}
+/** หลังเก็บดาว: คิดเตือนท่าของดาวนั้นแล้วส่งเข้าแชท (เงียบถ้าไม่มีอะไรเตือน · ส่งไม่ผ่านไม่กวนการเก็บดาว) */
+function sendAlert_(chart) {
+  try {
+    var kind = chart.kind || S.kind, res = results_(kind), charts = charts_();
+    var iso = scIsDraw_(kind, chart.date) ? chart.date : scNextDraw_(kind);
+    var pr = scPredict_(kind, chart, iso, res, scWeights_(kind, charts, res, iso));
+    var t = scAlertText_(kind, scAlerts_(kind, chart, iso, charts, res, pr));
+    if (t) starPost_('staralert', { text: t });
+  } catch (e) { /* เตือนพลาดก็ไม่เป็นไร ดาวเก็บแล้ว */ }
+}
+
 function viewPredict_() {
   var kind = S.kind, K = SC_KIND[kind], iso = scNextDraw_(kind), charts = charts_();
   var chart = scPickChart_(charts, iso, kind);
@@ -243,6 +273,10 @@ function viewPredict_() {
          (chart.date !== iso ? '<div class="warn" style="margin-top:6px">ใช้ดวงวันที่ ' + esc(thDate(chart.date)) + ' — ยังไม่ได้ส่งดาววันออก</div>' :
           (chart.kind && chart.kind !== kind ? '<div class="warn" style="margin-top:6px">ใช้ดวงของหวย' + (chart.kind === 'lao' ? 'ลาว' : 'ไทย') + 'วันนี้ไปก่อน — ยังไม่ได้ส่งดาวเวลาออกของ' + esc(K.name) + '</div>' : '')) +
          '</div>');
+
+  /* ดาวของหวยอีกชนิด (เช่นยังไม่ส่งดาวลาว 1 ธ.ค. แต่มีดาวไทย) ต้องเทียบกับสมุดของชนิดนั้น เวลาคนละเวลา ลัคนาคนละที่ */
+  var ak = chart.kind || kind;
+  try { h.push(alertCard_(ak, scAlerts_(ak, chart, iso, charts, results_(ak), pr))); } catch (e) { /* การ์ดเตือนพังห้ามลากหน้าทำนายพัง */ }
 
   /* ช่องเลขแยกหลัก */
   h.push('<div class="card"><h3>เลขแยกหลัก<span class="sub">แตะช่องเพื่อดูเหตุผล</span></h3>');
@@ -609,6 +643,7 @@ function saveDraft_() {
       /* ใส่ในแคชทันที เปิดแท็บทำนายไม่ต้องรอโหลดใหม่ */
       if (S.data) { S.data.charts = charts_().filter(function (c) { return !(c.date === chart.date && (c.kind || '') === chart.kind) && !(c.date === chart.date && !c.kind); }).concat([chart]).sort(function (a, c) { return a.date < c.date ? -1 : 1; }); saveCache_(S.data); }
       S.draft = null; S.tab = 'predict'; render_(); refresh_();
+      sendAlert_(chart);   /* เตือนท่าเข้าแชท (คิดจากแคชที่เพิ่งใส่ดาวนี้) */
     } else { b.disabled = false; b.textContent = 'เก็บดาวนี้'; toast((r && r.error) || 'เก็บดวงไม่สำเร็จ — ลองอีกครั้ง'); }
   });
 }

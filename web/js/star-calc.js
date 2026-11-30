@@ -642,10 +642,127 @@ function scPickChart_(charts, iso, kind) {
   return best || any;
 }
 
+/* ---------------- เตือนท่า (เจ้าของสั่ง 30 พ.ย. 69) ----------------
+   อัพดาวแล้วเตือน 3 อย่าง: ท่าเก่า/ใกล้เคียงกลับมา · เปลี่ยนท่าจากงวดก่อน · เลขหาม
+   "ท่า" = ชุดความสัมพันธ์ในดวง: ลัคนา · ราศีจันทร์ · จันทร์ กุม/เล็ง/ตรีโกณ ดาวไหน · ดาวกุมกัน · ดาวเล็งกัน · ดาวอยู่กับลัคนา · ตำแหน่งดาว
+   ของที่เปลี่ยนทุกวัน (จันทร์/ลัคนา) หนัก 2 · ดาวช้าหนัก 1 — ไม่งั้นทุกดวงในเดือนเดียวกันดู "เหมือน" กันหมด */
+/* วัดจากดวงลาวจริง 42 ดวง (30 พ.ย. 69): จันทร์+ลัคนาราศีเดิม = ความเหมือนกลาง 1.00 (ต่ำสุด 0.74)
+   จันทร์ราศีเดิมอย่างเดียว กลาง 0.26 · ลัคนาเดิมอย่างเดียว 0.31 · ไม่ตรงเลย 0.10
+   → "ท่าเดิม" = จันทร์+ลัคนาราศีเดิม · "ใกล้เคียง" = จันทร์ราศีเดิม (ลัคนาย้ายแล้ว) หรือเหมือน ≥ 0.6 */
+var SC_NEAR = 0.6;
+function scFeat_(chart) {
+  var f = {}, loc = scLoc_(chart), cells = chart.rasi || [];
+  if (chart.lagna >= 0) f['ลัคนา ' + SC_RASI[chart.lagna]] = 2;
+  var m = loc['2'];
+  if (m !== undefined) {
+    f['จันทร์ ' + SC_RASI[m]] = 2;
+    Object.keys(loc).forEach(function (d) {
+      if (d === '2') return;
+      var k = ({ 0: 'กุม', 6: 'เล็ง', 4: 'ตรีโกณ', 8: 'ตรีโกณ' })[(loc[d] - m + 12) % 12];
+      if (k) f['จันทร์' + k + SC_PL[d] + '(' + d + ')'] = 2;
+    });
+  }
+  cells.forEach(function (c, i) {
+    var x = (c || []).filter(function (d) { return d !== '2'; }).slice().sort();
+    if (x.length >= 2) f['กุม ' + x.join('+')] = 1;
+    var y = (cells[(i + 6) % 12] || []).filter(function (d) { return d !== '2'; });
+    if (i < 6) x.forEach(function (a) { y.forEach(function (b) { f['เล็ง ' + [a, b].sort().join('-')] = 1; }); });
+    if (i === chart.lagna) (c || []).forEach(function (d) { f['ลัคนากุม' + SC_PL[d] + '(' + d + ')'] = 2; });
+  });
+  var st = scStatParse_(chart.special);
+  SC_STAT_NAMES.forEach(function (n) { (st[n] || []).forEach(function (d) { f[n + ' ' + d] = (d === '2' ? 2 : 1); }); });
+  return f;
+}
+/** ความเหมือน 0..1 (Jaccard ถ่วงน้ำหนัก) */
+function scSim_(a, b) {
+  var inter = 0, uni = 0, k;
+  for (k in a) { uni += a[k]; if (b[k]) inter += Math.min(a[k], b[k]); }
+  for (k in b) if (!a[k]) uni += b[k];
+  return uni ? inter / uni : 0;
+}
+/** ดวงก่อนหน้าของชนิดเดียวกัน */
+function scPrevChart_(charts, chart) {
+  var best = null;
+  (charts || []).forEach(function (c) {
+    if (c.date >= chart.date || (chart.kind && c.kind && c.kind !== chart.kind)) return;
+    if (!best || c.date > best.date) best = c;
+  });
+  return best;
+}
+/* ของที่เกิด/หายแทบทุกวัน ไม่นับเป็น "เปลี่ยนท่า" */
+var SC_DAILY_RE = /^(ลัคนา |จันทร์ |จันทร์ตรีโกณ)/;
+/** ท่าที่เปลี่ยนจากดวงก่อนหน้า: ลัคนาย้าย · ดาวช้าย้ายราศี · ท่าใหม่เกิด/ท่าเดิมหลุด */
+function scChanges_(prev, chart) {
+  if (!prev) return [];
+  var out = [], a = scLoc_(prev), b = scLoc_(chart);
+  if (prev.lagna >= 0 && chart.lagna >= 0 && prev.lagna !== chart.lagna) out.push('ลัคนาย้าย ' + SC_RASI[prev.lagna] + ' → ' + SC_RASI[chart.lagna]);
+  ['1', '3', '4', '5', '6', '7', '8', '9', '0'].forEach(function (d) {
+    if (a[d] !== undefined && b[d] !== undefined && a[d] !== b[d]) out.push(SC_PL[d] + '(' + d + ') ย้าย ' + SC_RASI[a[d]] + ' → ' + SC_RASI[b[d]]);
+  });
+  var fa = scFeat_(prev), fb = scFeat_(chart);
+  Object.keys(fb).forEach(function (k) { if (!fa[k] && !SC_DAILY_RE.test(k)) out.push('เกิด ' + k); });
+  Object.keys(fa).forEach(function (k) { if (!fb[k] && !SC_DAILY_RE.test(k) && k.indexOf('จันทร์') !== 0) out.push('หลุด ' + k); });
+  return out;
+}
+/**
+ * เตือนท่าของดวงนี้ (iso = งวดที่ใช้ดวงนี้ทาย)
+ * same/near = ดวงในอดีตที่มีผลแล้ว ท่าเหมือน/ใกล้เคียง · hot = เลขที่ออกซ้ำในท่าพวกนั้น
+ * changes = เปลี่ยนท่าจากดวงก่อน · hams/dead = เลขหาม/เลขดับ (จาก scPredict_)
+ */
+function scAlerts_(kind, chart, iso, charts, results, pr) {
+  var me = scFeat_(chart), past = [], myLoc = scLoc_(chart);
+  (charts || []).forEach(function (c) {
+    if (c === chart || c.date >= chart.date || (c.kind && c.kind !== kind)) return;
+    /* ดวง 1-4 วันก่อน = จันทร์ยังไม่ออกจากราศีเดิม → เป็น "ท่าต่อเนื่อง" ไม่ใช่ "ท่ากลับมา" */
+    if (scJdn_(chart.date) - scJdn_(c.date) < 5) return;
+    var r = results[c.date]; if (!r) return;
+    r = r.join('');   /* ผลเป็นอาร์เรย์หลัก (scDigits_) · ไทย 6 ตัว = 4 บน + 2 ล่าง */
+    if (kind === 'thai') r = r.slice(0, 4) + '/' + r.slice(4);
+    var sim = scSim_(me, scFeat_(c)), lc = scLoc_(c);
+    var moon = lc['2'] !== undefined && lc['2'] === myLoc['2'], lag = c.lagna >= 0 && c.lagna === chart.lagna;
+    if (moon && lag) past.push({ date: c.date, res: r, sim: sim, same: true });
+    else if (moon || sim >= SC_NEAR) past.push({ date: c.date, res: r, sim: sim, same: false });
+  });
+  past.sort(function (a, b) { return b.sim - a.sim || (a.date < b.date ? 1 : -1); });
+  var same = past.filter(function (x) { return x.same; });
+  var near = past.filter(function (x) { return !x.same; });
+  /* เลขที่ท่านี้เคยให้: นับเป็นงวด (ซ้ำในงวดเดียวนับครั้งเดียว) · โชว์ตัวที่ออก ≥2 งวด และไม่น้อยกว่าครึ่ง */
+  var use = (same.length >= 2 ? same : past).slice(0, 8), cnt = {};
+  use.forEach(function (x) {
+    var seen = {};
+    x.res.replace('/', '').split('').forEach(function (d) { if (!seen[d]) { seen[d] = 1; cnt[d] = (cnt[d] || 0) + 1; } });
+  });
+  var hot = Object.keys(cnt).filter(function (d) { return cnt[d] >= 2 && cnt[d] * 2 >= use.length; })
+    .sort(function (a, b) { return cnt[b] - cnt[a] || a - b; }).map(function (d) { return { d: d, n: cnt[d], of: use.length }; });
+  var cold = use.length >= 3 ? '0123456789'.split('').filter(function (d) { return !cnt[d]; }) : [];
+  var prev = scPrevChart_(charts, chart);
+  return {
+    iso: iso, chartDate: chart.date, same: same, near: near.slice(0, 5), hot: hot, cold: cold, used: use.length,
+    prevDate: prev ? prev.date : '', changes: scChanges_(prev, chart),
+    hams: (pr && pr.hams) || [], dead: ((pr && pr.dead) || []).filter(function (x) { return x.kal; })
+  };
+}
+/** ข้อความสั้นส่งเทเลแกรม — ไม่มีอะไรเตือน = '' */
+function scAlertText_(kind, al) {
+  var K = SC_KIND[kind], L = [];
+  var dt = function (iso) { var a = iso.split('-'); return (+a[2]) + '/' + (+a[1]); };
+  if (al.same.length) L.push('🔁 ท่าเดิมกลับมา (' + al.same.length + ' งวด): ' + al.same.slice(0, 5).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
+  else if (al.near.length) L.push('↪️ ท่าใกล้เคียง: ' + al.near.slice(0, 4).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
+  if (al.hot.length) L.push('   เลขที่ท่านี้เคยให้: ' + al.hot.map(function (h) { return h.d + ' (' + h.n + '/' + h.of + ')'; }).join(' '));
+  if (al.cold.length && al.cold.length <= 4) L.push('   ไม่เคยออกในท่านี้: ' + al.cold.join(' '));
+  if (al.changes.length) L.push('🔄 เปลี่ยนท่าจาก ' + dt(al.prevDate) + ': ' + al.changes.slice(0, 6).join(' · '));
+  if (al.hams.length) L.push('⛓ เลขหาม: ' + al.hams.join(' '));
+  if (al.dead.length) L.push('🚫 เลขดับ: ' + al.dead.map(function (x) { return x.d; }).join(' ') + ' (' + al.dead[0].why + ')');
+  if (!L.length) return '';
+  return '⭐ แกะดาว ' + K.name + ' งวด ' + dt(al.iso) + ' (ดาว ' + dt(al.chartDate) + ')\n' + L.join('\n') +
+    '\n(ท่าเก่ามีไม่กี่งวด ใช้ประกอบ ไม่ใช่ทีเด็ด)';
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { SC_STAT: SC_STAT, scStatParse_: scStatParse_, scStatRel_: scStatRel_, scStatPairs_: scStatPairs_, SC_KIND: SC_KIND, SC_PL: SC_PL, SC_RASI: SC_RASI, SC_METHODS: SC_METHODS,
     scWd_: scWd_, scDayBranch_: scDayBranch_, scLunarGuess_: scLunarGuess_, scLunarParse_: scLunarParse_,
     scDayStar_: scDayStar_, scKalakini_: scKalakini_, scResultMap_: scResultMap_, scMethods_: scMethods_,
     scWeights_: scWeights_, scWeightsSeq_: scWeightsSeq_, scLunarFor_: scLunarFor_, scPredict_: scPredict_, scBacktest_: scBacktest_, scStats_: scStats_,
-    scNextDraw_: scNextDraw_, scPickChart_: scPickChart_, scFits_: scFits_, scIsDraw_: scIsDraw_, scLastDraw_: scLastDraw_, scMissingDraws_: scMissingDraws_, scAddDays_: scAddDays_, scDead_: scDead_, scCtx_: scCtx_, scLunarText_: scLunarText_ };
+    scNextDraw_: scNextDraw_, scPickChart_: scPickChart_, scFits_: scFits_, scIsDraw_: scIsDraw_, scLastDraw_: scLastDraw_, scMissingDraws_: scMissingDraws_, scAddDays_: scAddDays_, scDead_: scDead_, scCtx_: scCtx_, scLunarText_: scLunarText_,
+    scFeat_: scFeat_, scSim_: scSim_, scPrevChart_: scPrevChart_, scChanges_: scChanges_, scAlerts_: scAlerts_, scAlertText_: scAlertText_ };
 }

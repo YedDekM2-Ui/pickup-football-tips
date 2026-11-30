@@ -112,6 +112,15 @@ function stSave_(chart) {
   } finally { lock.releaseLock(); }
 }
 
+/** เตือนท่า (หน้าเว็บคิดข้อความจาก scAlertText_ แล้วส่งมาหลังเก็บดาว) → แชทเจ้าของ
+ *  อยู่หลังกุญแจเขียน (ลิงก์แม่ดูอย่างเดียวส่งไม่ได้) · ยาวสุด 3500 ตัว · ข้อความว่าง = ไม่ส่ง */
+function stAlert_(text) {
+  var t = String(text || '').trim().slice(0, 3500);
+  if (!t) return { ok: true, ส่ง: 'ไม่มีอะไรเตือน' };
+  var r = notify_(t);
+  return { ok: /^notify OK/.test(r), ส่ง: r };
+}
+
 function stDel_(iso, kind) {
   iso = String(iso || '').trim(); kind = String(kind || '');
   var sh = sheetIfExists_(STAR.SHEET);
@@ -189,7 +198,7 @@ function stViewOnly_(q) {
 
 /** ทางของแกะดาวทั้งหมด — คืน null = ไม่ใช่ทางของแกะดาว ให้ไหลต่อไปด่านปกติ */
 function stRoute_(p, q, body) {
-  if (['star', 'starsave', 'stardel', 'starresult'].indexOf(p) < 0) return null;
+  if (['star', 'starsave', 'stardel', 'starresult', 'staralert'].indexOf(p) < 0) return null;
   if (stViewOnly_(q)) {
     if (p !== 'star') return { ok: false, readOnly: true, error: 'ลิงก์นี้ดูได้อย่างเดียว' };
     var pv = stPayload_(); pv.readOnly = true; return pv;
@@ -198,5 +207,6 @@ function stRoute_(p, q, body) {
   if (p === 'star') return stPayload_();
   if (p === 'starsave') return stSave_(body.chart);
   if (p === 'stardel') return stDel_(body.date, body.kind);
+  if (p === 'staralert') return stAlert_(body.text);
   return stResult_(String(body.kind || ''), body.date, body.a, body.b, body.f3, body.b3);
 }
