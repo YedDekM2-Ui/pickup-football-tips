@@ -46,10 +46,19 @@ function stClean_(c) {
     moved: String(c.moved || '').trim().slice(0, 60),
     special: String(c.special || '').trim().slice(0, 600),   /* เดิม 60→300 · 19 ต.ค. 69 ตำแหน่งดาว 13 แบบ ขยายเป็น 600 */
     note: String(c.note || '').trim().slice(0, 300),
-    kind: (c.kind === 'lao' || c.kind === 'thai') ? c.kind : '',
-    /* เวลาตามรูปปฏิทิน (ลาว 20:20 · ไทย 15:30) — ลัคนา/กลางดวงขึ้นกับเวลานี้ */
+    /* ชนิดตัดสินจากเวลาในรูปเป็นหลัก (เจ้าของสั่ง 30 พ.ย. 69 · วันที่ 1/16 ส่ง 2 ครั้ง ไทย 15:35 / ลาว 20:25)
+       ไม่มีเวลา ค่อยเชื่อชนิดที่ส่งมา */
+    kind: stKindOfTime_(c.time) || ((c.kind === 'lao' || c.kind === 'thai') ? c.kind : ''),
+    /* เวลาตามรูปปฏิทิน (ลาว 20:25 · ไทย 15:35) — ลัคนา/กลางดวงขึ้นกับเวลานี้ */
     time: /^\d{1,2}:\d{2}$/.test(String(c.time || '').trim()) ? String(c.time).trim() : ''
   };
+}
+
+/** เวลาในรูป → ชนิด: ก่อน 18:00 = ไทย · ตั้งแต่ 18:00 = ลาว (ตรงกับ kindOfTime_ ในหน้าเว็บ) */
+function stKindOfTime_(t) {
+  var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
+  if (!m) return '';
+  return (+m[1] * 60 + +m[2]) < 18 * 60 ? 'thai' : 'lao';
 }
 
 function stRowOf_(c) {

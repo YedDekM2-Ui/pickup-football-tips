@@ -393,3 +393,55 @@ test('staralert: ส่งเข้าแชทได้เฉพาะกุญ
   ok(g.stRoute_('staralert', { k: 'own1' }, { text: 'ท่าเดิม' }).ok);
   eq(sent, ['ท่าเดิม']);
 });
+
+/* ---------- วันที่ 1/16: ไทย 15:35 + ลาว 20:25 วันเดียวกัน ชนิดมาจากเวลาในรูปเท่านั้น (30 พ.ย. 69) ---------- */
+const APP_SRC = require('fs').readFileSync(require('path').join(__dirname, '..', 'web', 'js', 'star-app.js'), 'utf8');
+const grabFn = (name) => {
+  const i = APP_SRC.indexOf('function ' + name + '(');
+  let d = 0;
+  for (let k = APP_SRC.indexOf('{', i); k < APP_SRC.length; k++) {
+    if (APP_SRC[k] === '{') d++;
+    else if (APP_SRC[k] === '}' && --d === 0) return APP_SRC.slice(i, k + 1);
+  }
+};
+const PT = new Function('scIsDraw_', 'scNextDraw_', 'scLunarText_', 'scLunarGuess_',
+  ['kindOfTime_', 'picTimeText_', 'applyPicTime_'].map(grabFn).join('\n') + '\nreturn { kindOfTime_, picTimeText_, applyPicTime_ };')(
+  C.scIsDraw_, C.scNextDraw_, C.scLunarText_, C.scLunarGuess_);
+
+test('ชนิดดาวตามเวลา: ก่อน 18:00 = ไทย · 18:00 ขึ้นไป = ลาว', () => {
+  eq(PT.kindOfTime_('15:35'), 'thai');
+  eq(PT.kindOfTime_('15:45'), 'thai');
+  eq(PT.kindOfTime_('17:59'), 'thai');
+  eq(PT.kindOfTime_('18:00'), 'lao');
+  eq(PT.kindOfTime_('20:25'), 'lao');
+  eq(PT.kindOfTime_(''), '');
+});
+
+test('อ่านเวลาจากข้อมูลในรูป (EXIF "2026:12:01 15:35:10" / XMP "2026-12-01T20:25:03")', () => {
+  eq(PT.picTimeText_('xxExif\u0000\u00002026:12:01 15:35:10\u0000'), { date: '2026-12-01', time: '15:35', src: 'ข้อมูลในรูป' });
+  eq(PT.picTimeText_('<xmp:CreateDate>2026-12-01T20:25:03+07:00</xmp:CreateDate>').time, '20:25');
+  eq(PT.picTimeText_('ไม่มีเวลา 1999:01:01 10:00'), null, 'ปีนอกช่วงไม่เอา');
+});
+
+test('รูปวันที่ 1 ธ.ค. 69: 15:35 → ดาวไทย 1 ธ.ค. · 20:25 → ดาวลาว 1 ธ.ค. (ไม่สนแท็บที่เปิดค้าง)', () => {
+  const th = { kind: 'lao', date: '2026-12-02', time: '20:25' };
+  PT.applyPicTime_(th, { date: '2026-12-01', time: '15:35', src: 'ข้อมูลในรูป' });
+  eq([th.kind, th.date, th.time], ['thai', '2026-12-01', '15:35']);
+  const lo = { kind: 'thai', date: '2026-12-16', time: '15:35' };
+  PT.applyPicTime_(lo, { date: '2026-12-01', time: '20:25', src: 'ข้อมูลในรูป' });
+  eq([lo.kind, lo.date, lo.time], ['lao', '2026-12-01', '20:25']);
+  const ed = { kind: 'thai', date: '2026-11-16', time: '15:45', editOf: '2026-11-16|thai' };
+  PT.applyPicTime_(ed, { date: '2026-12-01', time: '15:35' });
+  eq(ed.date, '2026-11-16', 'ดวงที่กดแก้มา วันที่ห้ามขยับ');
+});
+
+test('หลังบ้าน: ชนิดยึดเวลา — ส่งชนิดผิดมาก็เก็บถูก · ไทย/ลาววันเดียวกันอยู่คนละแถว', () => {
+  const g = gas();
+  const rasi = charts[9].rasi;
+  eq(g.stClean_({ date: '2026-12-01', rasi, kind: 'lao', time: '15:35' }).kind, 'thai');
+  eq(g.stClean_({ date: '2026-12-01', rasi, kind: 'thai', time: '20:25' }).kind, 'lao');
+  eq(g.stClean_({ date: '2026-12-01', rasi, kind: 'lao' }).kind, 'lao', 'ไม่มีเวลา = เชื่อชนิดที่ส่งมา');
+  const v = [['h'], ['2026-12-01', '', '', '', '', '', '', '', '', 'thai', '15:45']];
+  eq(g.stFindRow_(v, '2026-12-01', 'thai'), 2, 'ไทยทับไทยวันเดิม');
+  eq(g.stFindRow_(v, '2026-12-01', 'lao'), -1, 'ลาวได้แถวใหม่ ไม่ทับไทย');
+});
