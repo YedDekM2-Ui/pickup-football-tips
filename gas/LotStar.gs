@@ -54,7 +54,9 @@ function stClean_(c) {
   };
 }
 
-/** เวลาในรูป → ชนิด: ก่อน 18:00 = ไทย · ตั้งแต่ 18:00 = ลาว (ตรงกับ kindOfTime_ ในหน้าเว็บ) */
+/** เวลาที่รับ → ชนิด (ตรงกับ ST_TIME_OK ในหน้าเว็บ) */
+var ST_TIME_OK_ = { '15:35': 'thai', '20:25': 'lao' };
+/** เวลาในรูป → ชนิด: ก่อน 18:00 = ไทย · ตั้งแต่ 18:00 = ลาว (ใช้กับดวงเก่าที่เวลาไม่ตรง 2 ค่าข้างบนด้วย) */
 function stKindOfTime_(t) {
   var m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '').trim());
   if (!m) return '';
@@ -115,6 +117,10 @@ function stSave_(chart) {
   try {
     var sh = sheetEnsure_(STAR.SHEET, STAR.HEADERS);
     var v = sh.getDataRange().getValues(), at = stFindRow_(v, c.date, c.kind);
+    /* รับแค่ 15:35 (ไทย) / 20:25 (ลาว) — เจ้าของสั่ง 30 พ.ย. 69 · ยกเว้นแก้ดวงเก่าที่คงเวลาเดิมไว้ */
+    if (!ST_TIME_OK_[c.time] && !(at > 0 && stHm_(v[at - 1][10]) === c.time && c.time)) {
+      return { ok: false, error: 'ผิดเวลา — ' + (c.time || 'ไม่มีเวลา') + ' รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว)' };
+    }
     var row = at > 0 ? at : Math.max(2, sh.getLastRow() + 1);
     lotSetText_(sh, row, 1, [stRowOf_(c)]);
     return { ok: true, date: c.date, ทับของเดิม: at > 0 };

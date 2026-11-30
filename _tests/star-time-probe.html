@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><body><pre id="o"></pre>
+<script src="../web/js/star-tpl.js"></script><script src="../web/js/star-tpl-time.js"></script><script src="../web/js/star-read.js"></script>
+<script>
+var out=[];
+// [file, prescale, fake text or null, mode]  mode: 'font' = draw with system font ; 'swap' = copy glyph from other image
+var jobs=[['fixtures/star-time-1535.jpg',1,null],['fixtures/star-time-2025.jpg',1,null],['fixtures/star-time-1535.jpg',1.98,null],['fixtures/star-time-2025.jpg',1.98,null],['fixtures/star-time-1535.jpg',0.8,null],['fixtures/star-time-2025.jpg',0.8,null],['fixtures/star-time-1535.jpg',0.6,null],['fixtures/star-time-2025.jpg',0.6,null],['fixtures/star-time-1535.jpg',0.7,null],['fixtures/star-time-2025.jpg',1.6,null],['fixtures/star-time-1535.jpg',1,'15:45'],['fixtures/star-time-2025.jpg',1,'20:35'],['fixtures/star-time-1535.jpg',1,'15:35'],['fixtures/star-time-2025.jpg',1,'09:00']];
+var k=0;
+function run(){ if(k>=jobs.length){document.getElementById('o').textContent=out.join('\n');document.title='done';return;}
+ var j=jobs[k];var im=new Image();im.onload=function(){
+  var w=Math.round(im.naturalWidth*j[1]),h=Math.round(im.naturalHeight*j[1]);var t=document.createElement('canvas');t.width=w;t.height=h;var tc=t.getContext('2d');tc.drawImage(im,0,0,w,h);
+  if(j[2]){ // paint over time line: original coords at 591 width: time at y~280-305, x~250-345
+    var f=w/591;tc.fillStyle='#222';tc.fillRect(240*f,276*f,115*f,34*f);tc.fillStyle='#fff';tc.font=(20*f)+'px sans-serif';tc.textBaseline='middle';tc.fillText(j[2]+' น.',258*f,294*f);}
+  var sc=870/w;var cv=document.createElement('canvas');cv.width=870;cv.height=Math.round(h*sc);var c=cv.getContext('2d');c.fillStyle='#000';c.fillRect(0,0,cv.width,cv.height);c.drawImage(t,0,0,cv.width,cv.height);
+  var r=starRead(c.getImageData(0,0,cv.width,cv.height),STAR_TPL);
+  out.push(j[0]+' x'+j[1]+(j[2]?' fake '+j[2]:'')+' -> ok='+r.ok+' time='+JSON.stringify(r.time));
+  k++;run();};im.src=j[0];}
+run();
+</script>

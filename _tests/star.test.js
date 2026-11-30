@@ -405,34 +405,40 @@ const grabFn = (name) => {
   }
 };
 const PT = new Function('scIsDraw_', 'scNextDraw_', 'scLunarText_', 'scLunarGuess_',
-  ['kindOfTime_', 'picTimeText_', 'applyPicTime_'].map(grabFn).join('\n') + '\nreturn { kindOfTime_, picTimeText_, applyPicTime_ };')(
+  'var ST_TIME_OK = { "15:35": "thai", "20:25": "lao" };\n' +
+  ['kindOfTime_', 'applyTime_', 'timeWarn_'].map(grabFn).join('\n') + '\nreturn { kindOfTime_, applyTime_, timeWarn_ };')(
   C.scIsDraw_, C.scNextDraw_, C.scLunarText_, C.scLunarGuess_);
 
-test('ชนิดดาวตามเวลา: ก่อน 18:00 = ไทย · 18:00 ขึ้นไป = ลาว', () => {
+test('เวลาที่รับมีแค่ 15:35 = ไทย · 20:25 = ลาว · เวลาอื่นไม่รับ', () => {
   eq(PT.kindOfTime_('15:35'), 'thai');
-  eq(PT.kindOfTime_('15:45'), 'thai');
-  eq(PT.kindOfTime_('17:59'), 'thai');
-  eq(PT.kindOfTime_('18:00'), 'lao');
   eq(PT.kindOfTime_('20:25'), 'lao');
+  eq(PT.kindOfTime_('15:45'), '');
+  eq(PT.kindOfTime_('20:20'), '');
   eq(PT.kindOfTime_(''), '');
 });
 
-test('อ่านเวลาจากข้อมูลในรูป (EXIF "2026:12:01 15:35:10" / XMP "2026-12-01T20:25:03")', () => {
-  eq(PT.picTimeText_('xxExif\u0000\u00002026:12:01 15:35:10\u0000'), { date: '2026-12-01', time: '15:35', src: 'ข้อมูลในรูป' });
-  eq(PT.picTimeText_('<xmp:CreateDate>2026-12-01T20:25:03+07:00</xmp:CreateDate>').time, '20:25');
-  eq(PT.picTimeText_('ไม่มีเวลา 1999:01:01 10:00'), null, 'ปีนอกช่วงไม่เอา');
+test('รูปวันที่ 1 ธ.ค. 69: อ่านได้ 15:35 → ดาวไทย · 20:25 → ดาวลาว (ไม่สนแท็บที่เปิดค้าง)', () => {
+  const th = { kind: 'lao', date: '2026-12-01', time: '' };
+  PT.applyTime_(th, { text: '15:35', ok: true });
+  eq([th.kind, th.date, th.time, th.timeBad], ['thai', '2026-12-01', '15:35', '']);
+  eq(PT.timeWarn_(th), '');
+  const lo = { kind: 'thai', date: '2026-12-01', time: '' };
+  PT.applyTime_(lo, { text: '20:25', ok: true });
+  eq([lo.kind, lo.date, lo.time], ['lao', '2026-12-01', '20:25']);
 });
 
-test('รูปวันที่ 1 ธ.ค. 69: 15:35 → ดาวไทย 1 ธ.ค. · 20:25 → ดาวลาว 1 ธ.ค. (ไม่สนแท็บที่เปิดค้าง)', () => {
-  const th = { kind: 'lao', date: '2026-12-02', time: '20:25' };
-  PT.applyPicTime_(th, { date: '2026-12-01', time: '15:35', src: 'ข้อมูลในรูป' });
-  eq([th.kind, th.date, th.time], ['thai', '2026-12-01', '15:35']);
-  const lo = { kind: 'thai', date: '2026-12-16', time: '15:35' };
-  PT.applyPicTime_(lo, { date: '2026-12-01', time: '20:25', src: 'ข้อมูลในรูป' });
-  eq([lo.kind, lo.date, lo.time], ['lao', '2026-12-01', '20:25']);
-  const ed = { kind: 'thai', date: '2026-11-16', time: '15:45', editOf: '2026-11-16|thai' };
-  PT.applyPicTime_(ed, { date: '2026-12-01', time: '15:35' });
-  eq(ed.date, '2026-11-16', 'ดวงที่กดแก้มา วันที่ห้ามขยับ');
+test('ผิดเวลา: อ่านได้ 15:45 = ไม่รับ บอกเวลาในรูป · อ่านไม่ได้ = ให้เลือกเองจาก 2 ตัว', () => {
+  const bad = { kind: 'thai', date: '2026-12-01', time: '15:35' };
+  PT.applyTime_(bad, { text: '15:45', ok: false });
+  eq(bad.time, '', 'ล้างเวลาทิ้ง ห้ามค้างค่าเก่า');
+  ok(/ผิดเวลา — รูปนี้ 15:45 น\./.test(PT.timeWarn_(bad)), PT.timeWarn_(bad));
+  const none = { kind: 'thai', date: '2026-12-01', time: '' };
+  PT.applyTime_(none, null);
+  ok(/อ่านเวลาในรูปไม่ได้/.test(PT.timeWarn_(none)));
+  none.time = '20:25'; none.kind = 'lao';
+  eq(PT.timeWarn_(none), '', 'เลือกเองแล้วผ่าน');
+  const old = { kind: 'thai', date: '2026-11-16', time: '15:45', editOf: '2026-11-16|thai' };
+  eq(PT.timeWarn_(old), '', 'แก้ดวงเก่าที่คงเวลาเดิมได้');
 });
 
 test('หลังบ้าน: ชนิดยึดเวลา — ส่งชนิดผิดมาก็เก็บถูก · ไทย/ลาววันเดียวกันอยู่คนละแถว', () => {
@@ -444,4 +450,20 @@ test('หลังบ้าน: ชนิดยึดเวลา — ส่ง�
   const v = [['h'], ['2026-12-01', '', '', '', '', '', '', '', '', 'thai', '15:45']];
   eq(g.stFindRow_(v, '2026-12-01', 'thai'), 2, 'ไทยทับไทยวันเดิม');
   eq(g.stFindRow_(v, '2026-12-01', 'lao'), -1, 'ลาวได้แถวใหม่ ไม่ทับไทย');
+});
+
+test('หลังบ้านไม่รับเวลาอื่น: 15:45 ใหม่ = ปฏิเสธ · แก้ดวงเก่าที่คงเวลาเดิม = ผ่าน', () => {
+  const rows = [['h'], ['2026-11-16', '', '', '', '', '', '', '', '', 'thai', '15:45']];
+  const g = loadGas(['gas/LotStar.gs'], {
+    lotIso_: (v) => String(v).slice(0, 10), nowIso_: () => '2026-11-30T22:00:00+07:00',
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    sheetEnsure_: () => ({ getDataRange: () => ({ getValues: () => rows }), getLastRow: () => rows.length }),
+    lotSetText_: () => {}
+  });
+  const rasi = charts[9].rasi;
+  ok(!g.stSave_({ date: '2026-12-01', rasi, time: '15:45' }).ok, 'ดวงใหม่ 15:45 ไม่รับ');
+  ok(g.stSave_({ date: '2026-12-01', rasi, time: '15:35' }).ok);
+  ok(g.stSave_({ date: '2026-12-01', rasi, time: '20:25' }).ok);
+  ok(g.stSave_({ date: '2026-11-16', rasi, time: '15:45', kind: 'thai' }).ok, 'แก้ดวงเก่าเวลาเดิม');
+  ok(!g.stSave_({ date: '2026-12-01', rasi }).ok, 'ไม่มีเวลา ไม่รับ');
 });
