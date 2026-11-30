@@ -431,7 +431,7 @@ test('ผิดเวลา: อ่านได้ 15:45 = ไม่รับ �
   const bad = { kind: 'thai', date: '2026-12-01', time: '15:35' };
   PT.applyTime_(bad, { text: '15:45', ok: false });
   eq(bad.time, '', 'ล้างเวลาทิ้ง ห้ามค้างค่าเก่า');
-  ok(/ผิดเวลา — รูปนี้ 15:45 น\./.test(PT.timeWarn_(bad)), PT.timeWarn_(bad));
+  ok(/คุณอัพผิดฤกษ์ — รูปนี้ 15:45 น\./.test(PT.timeWarn_(bad)), PT.timeWarn_(bad));
   const none = { kind: 'thai', date: '2026-12-01', time: '' };
   PT.applyTime_(none, null);
   ok(/อ่านเวลาในรูปไม่ได้/.test(PT.timeWarn_(none)));

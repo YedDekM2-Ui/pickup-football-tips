@@ -119,7 +119,7 @@ function stSave_(chart) {
     var v = sh.getDataRange().getValues(), at = stFindRow_(v, c.date, c.kind);
     /* รับแค่ 15:35 (ไทย) / 20:25 (ลาว) — เจ้าของสั่ง 30 พ.ย. 69 · ยกเว้นแก้ดวงเก่าที่คงเวลาเดิมไว้ */
     if (!ST_TIME_OK_[c.time] && !(at > 0 && stHm_(v[at - 1][10]) === c.time && c.time)) {
-      return { ok: false, error: 'ผิดเวลา — ' + (c.time || 'ไม่มีเวลา') + ' รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว)' };
+      return { ok: false, error: 'คุณอัพผิดฤกษ์ — ' + (c.time || 'ไม่มีเวลา') + ' รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว)' };
     }
     var row = at > 0 ? at : Math.max(2, sh.getLastRow() + 1);
     lotSetText_(sh, row, 1, [stRowOf_(c)]);
