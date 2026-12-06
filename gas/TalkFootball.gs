@@ -288,7 +288,8 @@ function tfText_() {
   shown.forEach(function (o) {
     var th  = Utilities.formatDate(new Date(o.kickUtc), TZ, 'HH:mm');
     var day = Utilities.formatDate(new Date(o.kickUtc), TZ, 'dd/MM');
-    lines.push(th + (day === today ? '' : ' (' + day + ')') + '  ' + o.match);
+    /* เจ้าของวางแบบมา 6 ธ.ค. 69: "22:45 ⏱ NAC Breda - Volendam" */
+    lines.push(th + (day === today ? '' : ' (' + day + ')') + ' ⏱ ' + o.match);
     lines.push('   ' + TF_MKTS.map(function (mk) { return tfCell_(mk.label, o[mk.k]); }).join(' · '));
   });
   if (hit.length > shown.length) lines.push('', '… อีก ' + (hit.length - shown.length) + ' คู่');

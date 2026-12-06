@@ -431,7 +431,7 @@ test('เวลาบนข้อความเป็นเวลาไทย (
   const g = env({ 'first-half-goals': cards([card(t0, 'Alpha', 'Beta', 90)]) });
   const th = new Date(t0 + 7 * HOUR);
   const hhmm = p2(th.getUTCHours()) + ':' + p2(th.getUTCMinutes());
-  ok(g.tfText_().indexOf(hhmm + '  Alpha - Beta') >= 0 ||
+  ok(g.tfText_().indexOf(hhmm + ' ⏱ Alpha - Beta') >= 0 ||
      g.tfText_().indexOf(hhmm + ' (') >= 0, 'ต้องเป็น ' + hhmm + '\n' + g.tfText_());
 });
 
