@@ -154,8 +154,8 @@ test('หน้าเสริมล่ม = คอลัมน์นั้น�
   const g = env({ 'first-half-goals': page([row(at(5), 'A - B', 'L1', 95)]) });
   const t = g.tfText_();
   ok(t.indexOf('A - B') >= 0, 'คู่หลักต้องยังโชว์');
-  ok(t.indexOf('SH ❌') >= 0, t);
-  ok(t.indexOf('🎯HT 95%') >= 0, t);
+  ok(t.indexOf('SH -') >= 0, t);
+  ok(t.indexOf('🔥HT 95%') >= 0, t);
 });
 
 test('tfText_ เกณฑ์ 80% — ต่ำกว่านั้นไม่เอา (เจ้าของสั่งลดจาก 90 เมื่อ 21 ก.ย. 69)', () => {
@@ -419,10 +419,10 @@ test('คู่ซ้ำหลายตลาด = แถวเดียวร�
   });
   const t = g.tfText_();
   eq(t.split('Alpha - Beta').length - 1, 1, 'คู่ซ้ำต้องโผล่ครั้งเดียว\n' + t);
-  /* ป้ายเจ้าของสั่ง 6 ธ.ค. 69: 🎯 95-100 · 🔥 90-94 · ⚠️ 60-89 · <60 ไม่มีป้าย · ไม่มีคู่ = ❌ */
-  ok(t.indexOf('🔥HT 90% · ⚠️SH 70% · OU2.5 ❌ · ⚠️BTTS 60%') >= 0, t);
+  /* ป้ายเจ้าของสั่ง 6 ธ.ค. 69 (รอบ 2): 🔥 95-100 · 🎯 90-94 · <90 ไม่มีป้าย · ไม่มีคู่ = - */
+  ok(t.indexOf('🎯HT 90% · SH 70% · OU2.5 - · BTTS 60%') >= 0, t);
   ok(t.indexOf('Gamma - Delta') >= 0, 'คู่ที่ถึง 80% แค่ใน OU ต้องโผล่ด้วย\n' + t);
-  ok(t.indexOf('HT ❌ · SH ❌ · ⚠️OU2.5 85% · BTTS ❌') >= 0, t);
+  ok(t.indexOf('HT - · SH - · OU2.5 85% · BTTS -') >= 0, t);
   ok(t.indexOf('Low - Only') < 0, 'ไม่มีตลาดไหนถึง 80% ต้องไม่โผล่');
 });
 
@@ -468,12 +468,11 @@ test('tfTimedGrade_ วิ่งช่องละครั้ง · นอก�
 
 test('tfCell_ ขอบป้ายตรงตามที่เจ้าของสั่ง (95/94/90/89/60/59/ไม่มี)', () => {
   const g = env({});
-  eq(g.tfCell_('HT', 100), '🎯HT 100%');
-  eq(g.tfCell_('HT', 95), '🎯HT 95%');
-  eq(g.tfCell_('HT', 94), '🔥HT 94%');
-  eq(g.tfCell_('HT', 90), '🔥HT 90%');
-  eq(g.tfCell_('HT', 89), '⚠️HT 89%');
-  eq(g.tfCell_('HT', 60), '⚠️HT 60%');
-  eq(g.tfCell_('HT', 59), 'HT 59%');
-  eq(g.tfCell_('HT', ''), 'HT ❌');
+  eq(g.tfCell_('HT', 100), '🔥HT 100%');
+  eq(g.tfCell_('HT', 95), '🔥HT 95%');
+  eq(g.tfCell_('HT', 94), '🎯HT 94%');
+  eq(g.tfCell_('HT', 90), '🎯HT 90%');
+  eq(g.tfCell_('HT', 89), 'HT 89%');
+  eq(g.tfCell_('HT', 60), 'HT 60%');
+  eq(g.tfCell_('HT', ''), 'HT -');
 });
