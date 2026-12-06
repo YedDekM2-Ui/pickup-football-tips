@@ -283,7 +283,7 @@ function tfText_() {
   var shown = hit.slice(0, TF_MAX_ROWS);
   var today = Utilities.formatDate(new Date(nowMs), TZ, 'dd/MM');
   var lines = ['⚽ talkfootball · เวลาไทย ' + nowTh + ' · เตะตั้งแต่ ' + startTh + ' ขึ้นไป',
-               '🔥 = ถึง ' + TF_MIN_PCT + '% · - = หน้านั้นไม่มีคู่นี้', ''];
+               TF_LEGEND, ''];
 
   shown.forEach(function (o) {
     var th  = Utilities.formatDate(new Date(o.kickUtc), TZ, 'HH:mm');
@@ -295,10 +295,13 @@ function tfText_() {
   return lines.join('\n');
 }
 
-/** ช่องตลาดเดียว · ไม่มีคู่นี้ในหน้านั้น (หรือหน้านั้นล่ม) = "-" ตามที่เจ้าของสั่ง · ถึงเกณฑ์ = 🔥 */
+/** ช่องตลาดเดียว — เจ้าของสั่ง 6 ธ.ค. 69:
+ *  🎯 95-100% · 🔥 90-94% · ⚠️ 60-89% · ต่ำกว่า 60 = ไม่มีป้าย · ไม่มีคู่นี้ในหน้านั้น (หรือหน้าล่ม) = ❌ */
+var TF_LEGEND = '🎯 95-100% · 🔥 90-94% · ⚠️ 60-89% · ❌ = หน้านั้นไม่มีคู่นี้';
 function tfCell_(label, v) {
-  if (v === '' || v == null) return label + ' -';
-  return (v >= TF_MIN_PCT ? '🔥' : '') + label + ' ' + v + '%';
+  if (v === '' || v == null) return label + ' ❌';
+  var ic = v >= 95 ? '🎯' : v >= 90 ? '🔥' : v >= 60 ? '⚠️' : '';
+  return ic + label + ' ' + v + '%';
 }
 
 // ============================================================
