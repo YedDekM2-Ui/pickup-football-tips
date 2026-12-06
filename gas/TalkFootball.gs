@@ -284,7 +284,8 @@ function tfText_() {
   var lines = ['⚽ talkfootball · เวลาไทย ' + nowTh + ' · เตะตั้งแต่ ' + startTh + ' ขึ้นไป',
                TF_LEGEND, ''];
 
-  shown.forEach(function (o) {
+  shown.forEach(function (o, i) {
+    if (i) lines.push(TF_SEP);   // เส้นคั่นคู่ (เจ้าของสั่ง 6 ธ.ค. 69)
     var th  = Utilities.formatDate(new Date(o.kickUtc), TZ, 'HH:mm');
     /* เจ้าของวางแบบมา 6 ธ.ค. 69: "22:45 ⏱ NAC Breda - Volendam" · ไม่ใส่วันที่ (เจ้าของสั่ง · สถิติไม่ได้อ่านจากการ์ด) */
     lines.push(th + ' ⏱ ' + o.match);
@@ -296,6 +297,7 @@ function tfText_() {
 
 /** ช่องตลาดเดียว — เจ้าของสั่ง 6 ธ.ค. 69:
  *  🔥 95-100% · 🎯 90-94% · ต่ำกว่า 90 = ไม่มีป้าย · ไม่มีคู่นี้ในหน้านั้น (หรือหน้าล่ม) = - */
+var TF_SEP = '━━━━━━━━━━━━━━━';   // เส้นคั่นระหว่างคู่ · สั้นพอไม่ตัดบรรทัดบนมือถือ
 var TF_LEGEND = '🔥 95-100% · 🎯 90-94% · - = หน้านั้นไม่มีคู่นี้';
 function tfCell_(label, v) {
   if (v === '' || v == null) return label + ' -';

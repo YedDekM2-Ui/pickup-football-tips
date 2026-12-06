@@ -435,6 +435,15 @@ test('เวลาบนข้อความเป็นเวลาไทย (
   ok(!/\(\d\d\/\d\d\)/.test(g.tfText_()), 'การ์ดห้ามมีวันที่\n' + g.tfText_());
 });
 
+test('การ์ดมีเส้นยาวคั่นระหว่างคู่ · ไม่มีบรรทัดว่างซ้อน', () => {
+  const t0 = Date.now() + 3 * HOUR;
+  const g = env({ 'first-half-goals': cards([card(t0, 'Alpha', 'Beta', 90), card(t0 + HOUR, 'Gamma', 'Delta', 96)]) });
+  const t = g.tfText_();
+  ok(new RegExp(g.TF_SEP + '\\n\\d\\d:\\d\\d ⏱ Gamma - Delta').test(t), t);
+  eq(t.split(g.TF_SEP).length - 1, 1, 'เส้นคั่นเฉพาะระหว่างคู่ ไม่ใช่ก่อนคู่แรก\n' + t);
+  ok(t.indexOf('\n\n\n') < 0, 'ห้ามมีบรรทัดว่างซ้อน\n' + t);
+});
+
 test('หลังเที่ยงคืนไทย (UTC ≥ 17) ดึงหน้า tomorrow ด้วย · ก่อนนั้นไม่ดึง', () => {
   const g = env({ 'first-half-goals/tomorrow': cards([card(Date.now() + 9 * HOUR, 'Tm', 'Rw', 90)]),
                   'first-half-goals': cards([card(Date.now() + 1 * HOUR, 'To', 'Dy', 90)]) });
