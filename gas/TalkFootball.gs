@@ -22,10 +22,11 @@ var TF_URL_SH   = 'https://talkfootball.co.uk/predictions/second-half-goals';
 var TF_URL_25   = 'https://talkfootball.co.uk/predictions/match-goals-over-2.5';
 var TF_URL_BTTS = 'https://talkfootball.co.uk/predictions/btts';
 var TF_MKTS = [
-  { k: 'ht', label: 'HT',    url: TF_URL_HT },
-  { k: 'sh', label: 'SH',    url: TF_URL_SH },
-  { k: 'ou', label: 'OU2.5', url: TF_URL_25 },
-  { k: 'bt', label: 'BTTS',  url: TF_URL_BTTS }
+  /* tag = ชื่อบนการ์ด 2 ตัวอักษรเท่ากันหมด → คอลัมน์ตรงกันทุกคู่ (เจ้าของสั่ง 6 ธ.ค. 69) · label = ชื่อในสถิติ/ร่องรอย (คงเดิม) */
+  { k: 'ht', label: 'HT',    tag: 'HT', url: TF_URL_HT },
+  { k: 'sh', label: 'SH',    tag: 'SH', url: TF_URL_SH },
+  { k: 'ou', label: 'OU2.5', tag: 'OV', url: TF_URL_25 },
+  { k: 'bt', label: 'BTTS',  tag: 'BT', url: TF_URL_BTTS }
 ];
 var TF_MIN_PCT  = 80;   // ตลาดไหนถึง 80% = คู่นั้นโชว์ (เจ้าของสั่งลดจาก 90 → 80 · 21 ก.ย. 69)
 var TF_MAX_ROWS = 150;  // หน้าใหม่รวม 4 ตลาดได้ ~130 คู่/วัน · tgSend_ แตกข้อความเกิน 4096 ให้เอง
@@ -252,14 +253,14 @@ function tfText_() {
   var nowTh = Utilities.formatDate(new Date(nowMs), TZ, 'HH:mm');
   if (mg.err) {
     try { logEvent_('warn', 'tf ดึงไม่ได้ ' + mg.trail + ' | ' + mg.err.message); } catch (e) { }
-    return '⚽ talkfootball\n❌ ดึงข้อมูลไม่ได้: ' + mg.err.message +
-           '\n🛣️ ทางที่ลอง: ' + mg.trail + '\nลองใหม่อีกครั้งนะ';
+    return '⚽ talkfootball\n❌ ดึงข้อมูลไม่ได้: ' + tfEsc_(mg.err.message) +
+           '\n🛣️ ทางที่ลอง: ' + tfEsc_(mg.trail) + '\nลองใหม่อีกครั้งนะ';
   }
   if (!mg.list.length) {
     /* ถึงหน้าแล้วแต่ไม่ได้แถว = โดนหน้ากั้น หรือเขาเปลี่ยนโครงหน้าอีกรอบ */
     try { logEvent_('warn', 'tf ได้ 0 แถว ' + mg.trail); } catch (e) { }
     return '⚽ talkfootball\n❌ อ่านตารางจากเว็บไม่ได้' +
-           '\n🛣️ ทางที่ลอง: ' + mg.trail +
+           '\n🛣️ ทางที่ลอง: ' + tfEsc_(mg.trail) +
            '\n(เจอ 200/0แถว = เว็บส่งหน้ากั้นมา หรือเปลี่ยนหน้าตาอีกแล้ว)';
   }
 
@@ -279,7 +280,8 @@ function tfText_() {
                      passed + ' คู่เตะไปก่อน ' + startTh + ' แล้ว)' : '');
   }
 
-  // บอทนี้ส่งข้อความล้วน (tgSend_ ไม่ตั้ง parse_mode) → ห้ามใส่แท็ก HTML จะโชว์เป็นตัวอักษร
+  // ข้อความนี้ส่งแบบ HTML (Tg.gs ส่ง {html:true}) — แถวตลาดอยู่ใน <code> ตัวอักษรกว้างเท่ากัน คอลัมน์จึงตรงกันทุกคู่
+  // ⚠️ ของที่มาจากเว็บ (ชื่อทีม/ข้อความ error) ต้องผ่าน tfEsc_ เสมอ ไม่งั้น & < > ทำเทเลแกรมปฏิเสธทั้งข้อความ
   var shown = hit.slice(0, TF_MAX_ROWS);
   var lines = ['⚽ talkfootball · เวลาไทย ' + nowTh + ' · เตะตั้งแต่ ' + startTh + ' ขึ้นไป',
                TF_LEGEND, ''];
@@ -288,8 +290,8 @@ function tfText_() {
     if (i) lines.push(TF_SEP);   // เส้นคั่นคู่ (เจ้าของสั่ง 6 ธ.ค. 69)
     var th  = Utilities.formatDate(new Date(o.kickUtc), TZ, 'HH:mm');
     /* เจ้าของวางแบบมา 6 ธ.ค. 69: "22:45 ⏱ NAC Breda - Volendam" · ไม่ใส่วันที่ (เจ้าของสั่ง · สถิติไม่ได้อ่านจากการ์ด) */
-    lines.push(th + ' ⏱ ' + o.match);
-    lines.push('   ' + TF_MKTS.map(function (mk) { return tfCell_(mk.label, o[mk.k]); }).join(' · '));
+    lines.push(th + ' ⏱ ' + tfEsc_(o.match));
+    lines.push('<code>' + TF_MKTS.map(function (mk) { return tfCell_(mk.tag, o[mk.k]); }).join(' ') + '</code>');
   });
   if (hit.length > shown.length) lines.push('', '… อีก ' + (hit.length - shown.length) + ' คู่');
   return lines.join('\n');
@@ -298,11 +300,17 @@ function tfText_() {
 /** ช่องตลาดเดียว — เจ้าของสั่ง 6 ธ.ค. 69:
  *  🔥 95-100% · 🎯 90-94% · ต่ำกว่า 90 = ไม่มีป้าย · ไม่มีคู่นี้ในหน้านั้น (หรือหน้าล่ม) = - */
 var TF_SEP = '━━━━━━━━━━━━━━━';   // เส้นคั่นระหว่างคู่ · สั้นพอไม่ตัดบรรทัดบนมือถือ
-var TF_LEGEND = '🔥 95-100% · 🎯 90-94% · - = หน้านั้นไม่มีคู่นี้';
+var TF_LEGEND = '🔥 95-100% · 🎯 90-94% · - = หน้านั้นไม่มีคู่นี้\nOV = สูง 2.5 · BT = ยิงทั้งคู่';
+/* ทุกช่องกว้างเท่ากันเป๊ะ: ป้าย 1 อีโมจิเสมอ (ต่ำกว่า 90 ใช้ ▫️ จองที่) + ชื่อ 2 ตัว + ค่า 4 ตัวชิดขวา
+   '🔥HT 96%' · '▫️OV   -' · '🔥BT100%' → อยู่ใน <code> คอลัมน์ตรงกันทุกแถว */
 function tfCell_(label, v) {
-  if (v === '' || v == null) return label + ' -';
-  var ic = v >= 95 ? '🔥' : v >= 90 ? '🎯' : '';
-  return ic + label + ' ' + v + '%';
+  var none = (v === '' || v == null);
+  var ic = none ? '▫️' : v >= 95 ? '🔥' : v >= 90 ? '🎯' : '▫️';
+  var val = none ? '-' : v + '%';
+  return ic + label + ('    ' + val).slice(-4);
+}
+function tfEsc_(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 // ============================================================

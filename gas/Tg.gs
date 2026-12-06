@@ -59,15 +59,19 @@ function tgChunks_(text, lim) {
   return out;
 }
 
-function tgSend_(chatId, text) {
+function tgSend_(chatId, text, opt) {
   /* reply_markup ติดไปทุกข้อความ - เทเลแกรมจำปุ่มชุดล่าสุดของห้อง
      ถ้าส่งบางข้อความไม่ติด ปุ่มจะหายไปเฉยๆ ตอนเจ้าของกำลังใช้อยู่
      ยาวเกินลิมิตก็แตกให้ที่นี่จุดเดียว ทางเรียกทุกทางจะได้ไม่ต้องนับเอง */
   var parts = tgChunks_(text, 3900);
   var res   = { ok: false, error: 'ไม่มีข้อความให้ส่ง' };
   for (var i = 0; i < parts.length; i++) {
-    res = tgApi_('sendMessage', { chat_id: chatId, text: parts[i], disable_web_page_preview: true,
-                                  reply_markup: JSON.stringify(tgKeyboard_()) });
+    var body = { chat_id: chatId, text: parts[i], disable_web_page_preview: true,
+                 reply_markup: JSON.stringify(tgKeyboard_()) };
+    /* html เฉพาะคนเรียกที่ขอเอง (ตอนนี้มีแค่ /talkfootball) และต้อง escape มาเองแล้ว
+       ก้อนถูกตัดตรงขึ้นบรรทัดใหม่ → แท็กที่เปิด-ปิดในบรรทัดเดียวไม่ขาดกลางก้อน */
+    if (opt && opt.html) body.parse_mode = 'HTML';
+    res = tgApi_('sendMessage', body);
     if (!res.ok) return res;   /* ก้อนแรกไม่ไป ก้อนหลังก็ไม่ต้องยิงให้เปลือง */
   }
   return res;
@@ -477,8 +481,11 @@ function tgHandle_(update, nowMs) {
   }
   else if (/^\/?talkfootball$/i.test(text)) {
     /* ดึงสด 4 หน้าพร้อมกัน ช้าได้ถึงสิบวินาที — พังต้องบอกว่าพังตรงไหน ไม่ใช่เงียบ */
+    /* tfText_ คืน HTML (แถวตลาดใน <code> ให้คอลัมน์ตรง) → ส่งเองแบบ html แล้วจบตรงนี้ ไม่ตกไป tgSend_ ท้ายฟังก์ชัน */
     try { out = tfText_(); }
-    catch (e) { out = 'talkfootball ดึงไม่ได้: ' + truncate_(String(e && e.message ? e.message : e), 200); }
+    catch (e) { out = 'talkfootball ดึงไม่ได้: ' + tfEsc_(truncate_(String(e && e.message ? e.message : e), 200)); }
+    tgSend_(chat, out, { html: true });
+    return out;
   }
   else if (/^\/?tfสถิติ(\s|$)/.test(text)) {
     var dArg = (text.split(/\s+/)[1] || '').replace(/[^0-9]/g, '');
