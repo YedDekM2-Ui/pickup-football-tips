@@ -80,6 +80,11 @@ body {
   margin-bottom: 6px;
 }
 .pin-when { color: var(--ink-dim); font-size: 11px; margin-top: 6px; }
+/* ป้ายคู่ที่ forebet ให้ 60%+ — สีเขียวเข้มตัดพื้นดำ/พาสเทลได้ทั้งคู่ */
+.pin-hot {
+  display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px;
+  background: #1f8a4c; color: #fff; font-size: 11px; letter-spacing: 0;
+}
 
 /* ผลจริง + สีทั้งใบตามผล 1X2 (เจ้าของสั่ง: ถูก=เขียวพาสเทล ผิด=แดงพาสเทล)
    พื้นใบสว่าง จึงต้องกลับสีตัวหนังสือ "ทั้งใบ" ไม่งั้นเทาอ่อนบนเขียวอ่อน = อ่านไม่ออก */
