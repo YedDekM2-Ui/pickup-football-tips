@@ -281,15 +281,13 @@ function tfText_() {
 
   // บอทนี้ส่งข้อความล้วน (tgSend_ ไม่ตั้ง parse_mode) → ห้ามใส่แท็ก HTML จะโชว์เป็นตัวอักษร
   var shown = hit.slice(0, TF_MAX_ROWS);
-  var today = Utilities.formatDate(new Date(nowMs), TZ, 'dd/MM');
   var lines = ['⚽ talkfootball · เวลาไทย ' + nowTh + ' · เตะตั้งแต่ ' + startTh + ' ขึ้นไป',
                TF_LEGEND, ''];
 
   shown.forEach(function (o) {
     var th  = Utilities.formatDate(new Date(o.kickUtc), TZ, 'HH:mm');
-    var day = Utilities.formatDate(new Date(o.kickUtc), TZ, 'dd/MM');
-    /* เจ้าของวางแบบมา 6 ธ.ค. 69: "22:45 ⏱ NAC Breda - Volendam" */
-    lines.push(th + (day === today ? '' : ' (' + day + ')') + ' ⏱ ' + o.match);
+    /* เจ้าของวางแบบมา 6 ธ.ค. 69: "22:45 ⏱ NAC Breda - Volendam" · ไม่ใส่วันที่ (เจ้าของสั่ง · สถิติไม่ได้อ่านจากการ์ด) */
+    lines.push(th + ' ⏱ ' + o.match);
     lines.push('   ' + TF_MKTS.map(function (mk) { return tfCell_(mk.label, o[mk.k]); }).join(' · '));
   });
   if (hit.length > shown.length) lines.push('', '… อีก ' + (hit.length - shown.length) + ' คู่');
