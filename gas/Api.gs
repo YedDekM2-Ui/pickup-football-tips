@@ -333,6 +333,8 @@ function doGet(e) {
       try { lotAutoAsk_(); } catch (err) { /* หวยพังห้ามลามไปทำให้ดึงข้อความพัง */ }
       /* ดึงคู่ปักหมุดตามเวลา (อยู่นอก tgPoll_ ไม่ถือล็อกข้อความ — รอบดึงใช้เวลานาน) */
       try { fbTimedSnap_(); } catch (err2) { /* ห้ามลาม */ }
+      /* สถิติ talkfootball เกรดเองวันละ 2 ช่อง (มีด่านกันซ้อนในตัว) */
+      try { tfTimedGrade_(); } catch (err3) { /* ห้ามลาม */ }
       return jsonOut_(pollRes);
     }
     if (p === 'pollon') return jsonOut_(tgPollOn_());

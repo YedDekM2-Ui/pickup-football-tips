@@ -152,7 +152,6 @@ test('tfParse_ กับหน้าจริงที่เซฟไว้', ()
 
 test('หน้าเสริมล่ม = คอลัมน์นั้นเป็น - ไม่ใช่ทั้งคำสั่งพัง', () => {
   const g = env({ 'first-half-goals': page([row(at(5), 'A - B', 'L1', 95)]) });
-  eq(g.tfSideMap_(g.TF_URL_SH), null);
   const t = g.tfText_();
   ok(t.indexOf('A - B') >= 0, 'คู่หลักต้องยังโชว์');
   ok(t.indexOf('SH -') >= 0, t);
@@ -170,7 +169,7 @@ test('tfText_ เกณฑ์ 80% — ต่ำกว่านั้นไม่
 
 test('tfText_ คู่เกิน TF_MAX_ROWS = บอกว่าเหลืออีกกี่คู่ ไม่ใช่หายเงียบ', () => {
   const rows = [];
-  for (let i = 0; i < 55; i++) rows.push(row(at(5 + i / 60), 'H' + i + ' - A' + i, 'L1', 95));
+  for (let i = 0; i < 155; i++) rows.push(row(at(5 + i / 60), 'H' + i + ' - A' + i, 'L1', 95));
   const t = env({ 'first-half-goals': page(rows) }).tfText_();
   ok(t.indexOf('… อีก 5 คู่') >= 0, t.slice(-120));
 });
@@ -297,8 +296,11 @@ test('tfStatsText_ นับถูก/ผิดแยกตลาด · ช่�
   ok(t.indexOf('2 คู่') >= 0, t);
   ok(t.indexOf('HT : 50% (1/2)') >= 0, t);
   ok(t.indexOf('SH : -') >= 0, 'ไม่มีข้อมูลครึ่งหลังเลย ต้องขีด ไม่ใช่ 0%\n' + t);
-  ok(t.indexOf('OU2.5 : 0% (0/2)') >= 0, t);
-  ok(t.indexOf('BTTS : 50% (1/2)') >= 0, t);
+  /* ชุดเน้น 🔥 = เฉพาะตลาดที่ % ถึง 80 (tfRow: HT95 SH80 OU70 BTTS60) */
+  ok(t.indexOf('OU2.5 : -') >= 0, 'OU 70% ไม่ถึงเกณฑ์ ห้ามปนในชุดเน้น\n' + t);
+  /* ชุดรวม = ทุกตลาดที่มีผล */
+  ok(t.indexOf('OU2.5 · 0% (0/2)') >= 0, t);
+  ok(t.indexOf('BTTS · 50% (1/2)') >= 0, t);
 });
 
 test('tfStatsText_ ตัดแถวที่เก่ากว่าช่วงที่ขอทิ้ง', () => {
@@ -369,4 +371,96 @@ test('เมนูกับปุ่มลัดมีคำสั่ง talkfoo
   ok(g.TG_MENU_.indexOf('talkfootball') >= 0, 'เมนู /help ต้องมี');
   const kb = JSON.stringify(g.tgKeyboard_());
   ok(kb.indexOf('/talkfootball') >= 0 && kb.indexOf('/tfสถิติ') >= 0, kb);
+});
+
+/* ---------- 6 ธ.ค. 69 หน้าใหม่ (การ์ด <li>) + รวม 4 ตลาด + เวลา ---------- */
+
+/** การ์ดหน้าใหม่ 1 คู่ — เวลาใส่เป็น ISO แบบที่เว็บส่ง (+00:00 เข้ารหัส &#x2B;) */
+function card(ms, home, away, pct, yesNo) {
+  const iso = new Date(ms).toISOString().slice(0, 19) + '.0000000&#x2B;00:00';
+  const lab = yesNo ? ['Yes', 'No'] : ['Over / first outcome', 'Under / second outcome'];
+  return '<li><div class="fixture-info"><span class="competition"> <img src="x.png" /> Ctry · Lg</span>' +
+    '<a class="teams" href="/x">' + home + ' <span>vs</span> ' + away + '</a> <time datetime="' + iso +
+    '" data-local-kickoff="short">x UTC</time> </div><dl class="estimates">' +
+    '<div><dt>Prediction / line</dt><dd>Over 0.5</dd></div> <div><dt>' + lab[0] + '</dt><dd>' + pct +
+    '%</dd></div><div><dt>' + lab[1] + '</dt><dd>' + (100 - pct) + '%</dd></div> <div><dt>Model score</dt><dd>' +
+    pct + '</dd></div></dl></li>';
+}
+const cards = (xs) => '<ul class="fixtures">' + xs.join('\n') + '</ul>';
+
+test('tfParse_ หน้าจริงแบบใหม่ (ธ.ค. 69) — ชื่อทีม/ลีก/เวลา UTC/% ครบ · BTTS ใช้ช่อง Yes', () => {
+  const html = require('fs').readFileSync(
+    require('path').join(__dirname, 'fixtures', 'talkfootball-real-v2.html'), 'utf8');
+  const rows = env({}).tfParse_(html);
+  eq(rows.length, 5);
+  eq(rows[0].match, 'Hà Nội - Hải Phòng');
+  eq(rows[0].league, 'Vietnam · V-League 1');
+  eq(rows[0].pct, 100);
+  eq(new Date(rows[0].kickUtc).toISOString(), '2026-12-06T12:15:00.000Z');
+  eq(rows[2].match, 'Bashkimi - Shkëndija');
+  eq(rows[3].match, 'NAC Breda - Volendam');   /* แถวจากหน้า BTTS */
+  eq(rows[3].pct, 100);
+});
+
+test('tfIsoMs_ คิด offset เอง (+07:00 ต้องถอย 7 ชม.)', () => {
+  const g = env({});
+  eq(new Date(g.tfIsoMs_('2026-12-06T19:15:00+07:00')).toISOString(), '2026-12-06T12:15:00.000Z');
+  eq(new Date(g.tfIsoMs_('2026-12-06T12:15:00.0000000+00:00')).toISOString(), '2026-12-06T12:15:00.000Z');
+  eq(g.tfIsoMs_('Sun 06 Dec, 12:15 UTC'), 0);
+});
+
+test('คู่ซ้ำหลายตลาด = แถวเดียวรวม 4 ตลาด · ตลาดที่หน้าไม่มี = - · ถึง 80% ติด 🔥', () => {
+  const t0 = Date.now() + 3 * HOUR;
+  const g = env({
+    'first-half-goals': cards([card(t0, 'Alpha', 'Beta', 90), card(t0, 'Low', 'Only', 50)]),
+    'second-half-goals': cards([card(t0, 'Alpha', 'Beta', 70)]),
+    'match-goals-over-2.5': cards([card(t0, 'Gamma', 'Delta', 85)]),
+    'btts': cards([card(t0, 'Alpha', 'Beta', 60, true)])
+  });
+  const t = g.tfText_();
+  eq(t.split('Alpha - Beta').length - 1, 1, 'คู่ซ้ำต้องโผล่ครั้งเดียว\n' + t);
+  ok(t.indexOf('🔥HT 90% · SH 70% · OU2.5 - · BTTS 60%') >= 0, t);
+  ok(t.indexOf('Gamma - Delta') >= 0, 'คู่ที่ถึง 80% แค่ใน OU ต้องโผล่ด้วย\n' + t);
+  ok(t.indexOf('HT - · SH - · 🔥OU2.5 85% · BTTS -') >= 0, t);
+  ok(t.indexOf('Low - Only') < 0, 'ไม่มีตลาดไหนถึง 80% ต้องไม่โผล่');
+});
+
+test('เวลาบนข้อความเป็นเวลาไทย (+7) ไม่ใช่ UTC', () => {
+  const t0 = Date.now() + 3 * HOUR;
+  const g = env({ 'first-half-goals': cards([card(t0, 'Alpha', 'Beta', 90)]) });
+  const th = new Date(t0 + 7 * HOUR);
+  const hhmm = p2(th.getUTCHours()) + ':' + p2(th.getUTCMinutes());
+  ok(g.tfText_().indexOf(hhmm + '  Alpha - Beta') >= 0 ||
+     g.tfText_().indexOf(hhmm + ' (') >= 0, 'ต้องเป็น ' + hhmm + '\n' + g.tfText_());
+});
+
+test('หลังเที่ยงคืนไทย (UTC ≥ 17) ดึงหน้า tomorrow ด้วย · ก่อนนั้นไม่ดึง', () => {
+  const g = env({ 'first-half-goals/tomorrow': cards([card(Date.now() + 9 * HOUR, 'Tm', 'Rw', 90)]),
+                  'first-half-goals': cards([card(Date.now() + 1 * HOUR, 'To', 'Dy', 90)]) });
+  const night = Date.UTC(2026, 11, 6, 18, 0), noon = Date.UTC(2026, 11, 6, 6, 0);
+  eq(g.tfFetchDay_(g.TF_URL_HT, night).length, 2);
+  eq(g.tfFetchDay_(g.TF_URL_HT, noon).length, 1);
+  ok(g.__http.some((h) => h.url.indexOf('/tomorrow') >= 0));
+});
+
+test('tfGradeLog_ ตลาดที่หน้าเว็บไม่มี % = ไม่ตัดสิน (ไม่ปนสถิติ)', () => {
+  const t = Date.now() - 4 * HOUR;
+  const g = env({
+    'first-half-goals': cards([card(t, 'Alpha FC', 'Beta FC', 95)]),
+    'second-half-goals': 404, 'match-goals-over-2.5': 404, 'btts': 404,
+    'forebet.com': block('Alpha FCBeta FC', '111', 'FT', '**2 - 1**(1 - 0)')
+  });
+  ok(g.tfGradeLog_().indexOf('บันทึก 1 คู่') >= 0);
+  const r = tfSheet(g).getRange(2, 1, 1, 16).getValues()[0];
+  eq(r[11], 'ถูก');
+  eq(r[12], ''); eq(r[13], ''); eq(r[14], '');
+});
+
+test('tfTimedGrade_ วิ่งช่องละครั้ง · นอกช่องไม่วิ่ง', () => {
+  const g = env({ 'first-half-goals': 503, 'second-half-goals': 503,
+                  'match-goals-over-2.5': 503, 'btts': 503 });
+  eq(g.tfTimedGrade_(Date.UTC(2026, 11, 6, 10, 0)), false);
+  ok(g.tfTimedGrade_(Date.UTC(2026, 11, 6, 22, 30)));
+  eq(g.tfTimedGrade_(Date.UTC(2026, 11, 6, 23, 10)), false, 'ช่องเดิมห้ามซ้ำ');
+  eq(g.__props.TF_GRADE_SLOT, '2026-12-06B');
 });
