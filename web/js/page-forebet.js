@@ -134,13 +134,23 @@ var PIN_LABEL = { FEATURED: 'FEATURED MATCH', POTD: 'PICK OF THE DAY' };
 /** ใบปักหมุด: ภาพนิ่งของตอนที่ไปดึงมา ไม่ใช่ของสด จึงต้องบอกเวลาที่ดึงเสมอ
     ช่องเดียวกันมีได้หลายใบ (forebet สลับคู่ทั้งวัน) — ใบใหม่สุดของช่องเท่านั้นที่พูดว่า
     "ล่าสุด" ใบที่เหลือพูดว่า "อัพเดท" ไม่งั้นทุกใบอ้างว่าตัวเองล่าสุดหมด */
+/** ป้ายคู่ที่ Forebet มั่นใจ — เจ้าของสั่ง 6 ธ.ค. 69 หลังวัดของจริง 1-6 ธ.ค.:
+    คู่ปักหมุดที่ 60%+ ถูก 3/3 · ต่ำกว่า 52% ถูก 1/10 (forebet ปักตามความดังของคู่ ไม่ใช่ความมั่นใจ)
+    เปอร์เซ็นต์ 0/ว่าง = อ่านไม่ได้ ไม่ติดป้าย */
+var PIN_HOT_PCT = 60;
+function pinHot_(p) {
+  var v = Number(p['เปอร์เซ็นต์']);
+  if (isNaN(v) || v < PIN_HOT_PCT) return '';
+  return ' <span class="pin-hot">✅ มั่นใจ ' + v + '%</span>';
+}
+
 function pinCard(p) {
   var kind = String(p['ช่อง'] || '').trim().toUpperCase();
   var got = String(p['ดึงเมื่อ'] || '').trim();
   var word = p['ล่าสุด'] ? 'ล่าสุด ' : 'อัพเดท ';
   return '' +
     '<div class="card pick pin' + resClass_(p) + '">' +
-      '<div class="pin-cap">' + esc_(PIN_LABEL[kind] || kind) + '</div>' +
+      '<div class="pin-cap">' + esc_(PIN_LABEL[kind] || kind) + pinHot_(p) + '</div>' +
       pickBody_(p) +
       (got ? '<div class="pin-when">' + word + esc_(thDate(got)) + ' ' + esc_(thTime(got)) + '</div>' : '') +
     '</div>';

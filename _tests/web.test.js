@@ -713,3 +713,13 @@ test('มีกุญแจแล้ว = วาดหน้าปกติ ไ�
     'web/js/page-forebet.js','web/js/page-mybet.js','web/js/page-ledger.js','web/js/app.js']);
   ok(w.renderPage('forebet', w.MOCK, Date.now(), 'สด').indexOf('keyin') < 0);
 });
+
+test('ป้าย "มั่นใจ" ติดเฉพาะคู่ปักหมุดที่ forebet ให้ 60% ขึ้นไป (เจ้าของสั่ง 6 ธ.ค. 69)', () => {
+  const base = Object.assign({}, f.MOCK.pinned[0]);
+  const at = (v) => f.pinCard(Object.assign({}, base, { 'เปอร์เซ็นต์': v }));
+  ok(at(62).indexOf('pin-hot') >= 0 && at(62).indexOf('มั่นใจ 62%') >= 0, '62% ต้องติดป้าย');
+  ok(at(60).indexOf('pin-hot') >= 0, '60% พอดีต้องติด');
+  eq(at(59).indexOf('pin-hot'), -1, '59% ห้ามติด');
+  eq(at(0).indexOf('pin-hot'), -1, '0 = อ่านไม่ได้ ห้ามติด');
+  eq(at('').indexOf('pin-hot'), -1, 'ว่าง ห้ามติด');
+});
