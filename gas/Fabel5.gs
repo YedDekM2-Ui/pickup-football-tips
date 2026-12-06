@@ -126,12 +126,26 @@ function f5Int_(v) {
  * ⚠️ ถ้อยคำต้องตรงกับ f5Judge_ ข้างล่างเป๊ะ และตรงกับ _bet() ใน fb_watch.py
  * ตลาดเก่าที่เลิกเตือนแล้วคืน '' — ไม่รู้ก็ไม่พูด ดีกว่าพูดผิด
  */
-function f5Need_(mkt, head, home, away) {
+/* 6 ธ.ค. 69 เจ้าของสั่ง "ใบตอบ ตอบๆแบบนี้พอ" (ตัวอย่าง: 🎯 กินเมื่อ: Aberystwyth Town ชนะ)
+   ใบตอบรู้ผลจบแล้ว → พูดตามที่เกิดจริง: ชนะ = "X ชนะ" · เสมอ = "X เสมอ" · แพ้/ไม่รู้ = เงื่อนไขเต็ม
+   ตลาดลูก = เส้นเดียวกับการ์ดเตือน (fb_watch _win_short): รอสูง{ลูกพักครึ่ง+0.75}-{+1}
+   HS/GS/HH/GH ไม่ส่งมา = ถ้อยคำเดิม (ไม่รู้ก็ไม่เดา) */
+function f5Need_(mkt, head, home, away, HS, GS, HH, GH) {
   if (mkt === 'lv_nolose') {
     var isAway = String(head).indexOf('เยือน') === 0;
-    return (isAway ? away : home) + ' ชนะ หรือ เสมอ';
+    var team = isAway ? away : home;
+    if (HS != null && GS != null) {
+      var mine = isAway ? GS : HS, their = isAway ? HS : GS;
+      if (mine > their) return team + ' ชนะ';
+      if (mine === their) return team + ' เสมอ';
+    }
+    return team + ' ชนะ หรือ เสมอ';
   }
   if (mkt === 'bts1_g1' || mkt === 'bh_g1' || mkt === 'over_g1') {
+    if (HH != null && GH != null) {
+      var g = HH + GH;
+      return 'รอสูง' + (g + 0.75) + '-' + (g + 1);
+    }
     return 'มีประตูอีกอย่างน้อย 1 ลูก หลังจากใบเตือน';
   }
   return '';
@@ -231,15 +245,14 @@ function f5CatchReply_(chatId, msg) {
   sh.getRange(row, F5_C.src).setValue('ตอบเอง');
 
   var mark = g === null ? '⚠️ ตัดสินไม่ได้ (ข้อมูลใบนี้ไม่ครบ)' : (g ? '✅ เข้า' : '❌ ไม่เข้า');
-  var need = f5Need_(mkt, head, home, away);
+  var need = f5Need_(mkt, head, home, away, HS, GS, HH, GH);
   tgSend_(chatId,
     (again ? '✏️ แก้ผลเป็น ' : '') + mark + '\n' +
     home + ' ' + HS + '-' + GS + ' ' + away +
     (gmn === null ? '' : "  (ยิงนาที " + gmn + "')") + '\n' +
     (need ? '🎯 กินเมื่อ: ' + need + '\n' : '') +
     '📊 ' + (F5_LABEL[mkt] || head) + '\n' +
-    (F5_NOTE[mkt] ? '📎 ' + F5_NOTE[mkt] + '\n' : '') +
-    f5Tally_(sh), false);
+    f5Tally_(sh), false);   /* ตัดบรรทัด 📎 แล้ว — เจ้าของสั่ง 6 ธ.ค. 69 */
   return true;
 }
 
