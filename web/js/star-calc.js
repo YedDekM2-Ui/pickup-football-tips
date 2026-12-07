@@ -642,13 +642,13 @@ function scPickChart_(charts, iso, kind) {
   return best || any;
 }
 
-/* ---------------- เตือนท่า (เจ้าของสั่ง 30 พ.ย. 69) ----------------
-   อัพดาวแล้วเตือน 3 อย่าง: ท่าเก่า/ใกล้เคียงกลับมา · เปลี่ยนท่าจากงวดก่อน · เลขหาม
-   "ท่า" = ชุดความสัมพันธ์ในดวง: ลัคนา · ราศีจันทร์ · จันทร์ กุม/เล็ง/ตรีโกณ ดาวไหน · ดาวกุมกัน · ดาวเล็งกัน · ดาวอยู่กับลัคนา · ตำแหน่งดาว
+/* ---------------- เตือนงวด (เจ้าของสั่ง 30 พ.ย. 69) ----------------
+   อัพดาวแล้วเตือน 3 อย่าง: งวดเก่า/ใกล้เคียงกลับมา · เปลี่ยนงวดจากงวดก่อน · เลขหาม
+   "งวด" = ชุดความสัมพันธ์ในดวง: ลัคนา · ราศีจันทร์ · จันทร์ กุม/เล็ง/ตรีโกณ ดาวไหน · ดาวกุมกัน · ดาวเล็งกัน · ดาวอยู่กับลัคนา · ตำแหน่งดาว
    ของที่เปลี่ยนทุกวัน (จันทร์/ลัคนา) หนัก 2 · ดาวช้าหนัก 1 — ไม่งั้นทุกดวงในเดือนเดียวกันดู "เหมือน" กันหมด */
 /* วัดจากดวงลาวจริง 42 ดวง (30 พ.ย. 69): จันทร์+ลัคนาราศีเดิม = ความเหมือนกลาง 1.00 (ต่ำสุด 0.74)
    จันทร์ราศีเดิมอย่างเดียว กลาง 0.26 · ลัคนาเดิมอย่างเดียว 0.31 · ไม่ตรงเลย 0.10
-   → "ท่าเดิม" = จันทร์+ลัคนาราศีเดิม · "ใกล้เคียง" = จันทร์ราศีเดิม (ลัคนาย้ายแล้ว) หรือเหมือน ≥ 0.6 */
+   → "งวดเดิม" = จันทร์+ลัคนาราศีเดิม · "ใกล้เคียง" = จันทร์ราศีเดิม (ลัคนาย้ายแล้ว) หรือเหมือน ≥ 0.6 */
 var SC_NEAR = 0.6;
 function scFeat_(chart) {
   var f = {}, loc = scLoc_(chart), cells = chart.rasi || [];
@@ -689,9 +689,9 @@ function scPrevChart_(charts, chart) {
   });
   return best;
 }
-/* ของที่เกิด/หายแทบทุกวัน ไม่นับเป็น "เปลี่ยนท่า" */
+/* ของที่เกิด/หายแทบทุกวัน ไม่นับเป็น "เปลี่ยนงวด" */
 var SC_DAILY_RE = /^(ลัคนา |จันทร์ |จันทร์ตรีโกณ)/;
-/** ท่าที่เปลี่ยนจากดวงก่อนหน้า: ลัคนาย้าย · ดาวช้าย้ายราศี · ท่าใหม่เกิด/ท่าเดิมหลุด */
+/** งวดที่เปลี่ยนจากดวงก่อนหน้า: ลัคนาย้าย · ดาวช้าย้ายราศี · งวดใหม่เกิด/งวดเดิมหลุด */
 function scChanges_(prev, chart) {
   if (!prev) return [];
   var out = [], a = scLoc_(prev), b = scLoc_(chart);
@@ -705,15 +705,15 @@ function scChanges_(prev, chart) {
   return out;
 }
 /**
- * เตือนท่าของดวงนี้ (iso = งวดที่ใช้ดวงนี้ทาย)
- * same/near = ดวงในอดีตที่มีผลแล้ว ท่าเหมือน/ใกล้เคียง · hot = เลขที่ออกซ้ำในท่าพวกนั้น
- * changes = เปลี่ยนท่าจากดวงก่อน · hams/dead = เลขหาม/เลขดับ (จาก scPredict_)
+ * เตือนงวดของดวงนี้ (iso = งวดที่ใช้ดวงนี้ทาย)
+ * same/near = ดวงในอดีตที่มีผลแล้ว งวดเหมือน/ใกล้เคียง · hot = เลขที่ออกซ้ำในงวดพวกนั้น
+ * changes = เปลี่ยนงวดจากดวงก่อน · hams/dead = เลขหาม/เลขดับ (จาก scPredict_)
  */
 function scAlerts_(kind, chart, iso, charts, results, pr) {
   var me = scFeat_(chart), past = [], myLoc = scLoc_(chart);
   (charts || []).forEach(function (c) {
     if (c === chart || c.date >= chart.date || (c.kind && c.kind !== kind)) return;
-    /* ดวง 1-4 วันก่อน = จันทร์ยังไม่ออกจากราศีเดิม → เป็น "ท่าต่อเนื่อง" ไม่ใช่ "ท่ากลับมา" */
+    /* ดวง 1-4 วันก่อน = จันทร์ยังไม่ออกจากราศีเดิม → เป็น "งวดต่อเนื่อง" ไม่ใช่ "งวดกลับมา" */
     if (scJdn_(chart.date) - scJdn_(c.date) < 5) return;
     var r = results[c.date]; if (!r) return;
     r = r.join('');   /* ผลเป็นอาร์เรย์หลัก (scDigits_) · ไทย 6 ตัว = 4 บน + 2 ล่าง */
@@ -726,7 +726,7 @@ function scAlerts_(kind, chart, iso, charts, results, pr) {
   past.sort(function (a, b) { return b.sim - a.sim || (a.date < b.date ? 1 : -1); });
   var same = past.filter(function (x) { return x.same; });
   var near = past.filter(function (x) { return !x.same; });
-  /* เลขที่ท่านี้เคยให้: นับเป็นงวด (ซ้ำในงวดเดียวนับครั้งเดียว) · โชว์ตัวที่ออก ≥2 งวด และไม่น้อยกว่าครึ่ง */
+  /* เลขที่งวดนี้เคยให้: นับเป็นงวด (ซ้ำในงวดเดียวนับครั้งเดียว) · โชว์ตัวที่ออก ≥2 งวด และไม่น้อยกว่าครึ่ง */
   var use = (same.length >= 2 ? same : past).slice(0, 8), cnt = {};
   use.forEach(function (x) {
     var seen = {};
@@ -746,16 +746,16 @@ function scAlerts_(kind, chart, iso, charts, results, pr) {
 function scAlertText_(kind, al) {
   var K = SC_KIND[kind], L = [];
   var dt = function (iso) { var a = iso.split('-'); return (+a[2]) + '/' + (+a[1]); };
-  if (al.same.length) L.push('🔁 ท่าเดิมกลับมา (' + al.same.length + ' งวด): ' + al.same.slice(0, 5).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
-  else if (al.near.length) L.push('↪️ ท่าใกล้เคียง: ' + al.near.slice(0, 4).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
-  if (al.hot.length) L.push('   เลขที่ท่านี้เคยให้: ' + al.hot.map(function (h) { return h.d + ' (' + h.n + '/' + h.of + ')'; }).join(' '));
-  if (al.cold.length && al.cold.length <= 4) L.push('   ไม่เคยออกในท่านี้: ' + al.cold.join(' '));
-  if (al.changes.length) L.push('🔄 เปลี่ยนท่าจาก ' + dt(al.prevDate) + ': ' + al.changes.slice(0, 6).join(' · '));
+  if (al.same.length) L.push('🔁 งวดเดิมกลับมา (' + al.same.length + ' งวด): ' + al.same.slice(0, 5).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
+  else if (al.near.length) L.push('↪️ งวดใกล้เคียง: ' + al.near.slice(0, 4).map(function (x) { return dt(x.date) + '=' + x.res; }).join(' '));
+  if (al.hot.length) L.push('   เลขที่งวดนี้เคยให้: ' + al.hot.map(function (h) { return h.d + ' (' + h.n + '/' + h.of + ')'; }).join(' '));
+  if (al.cold.length && al.cold.length <= 4) L.push('   ไม่เคยออกในงวดนี้: ' + al.cold.join(' '));
+  if (al.changes.length) L.push('🔄 เปลี่ยนงวดจาก ' + dt(al.prevDate) + ': ' + al.changes.slice(0, 6).join(' · '));
   if (al.hams.length) L.push('⛓ เลขหาม: ' + al.hams.join(' '));
   if (al.dead.length) L.push('🚫 เลขดับ: ' + al.dead.map(function (x) { return x.d; }).join(' ') + ' (' + al.dead[0].why + ')');
   if (!L.length) return '';
   return '⭐ แกะดาว ' + K.name + ' งวด ' + dt(al.iso) + ' (ดาว ' + dt(al.chartDate) + ')\n' + L.join('\n') +
-    '\n(ท่าเก่ามีไม่กี่งวด ใช้ประกอบ ไม่ใช่ทีเด็ด)';
+    '\n(งวดเก่ามีไม่กี่งวด ใช้ประกอบ ไม่ใช่ทีเด็ด)';
 }
 
 if (typeof module !== 'undefined') {
