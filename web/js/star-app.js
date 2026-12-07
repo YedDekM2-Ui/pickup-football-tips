@@ -250,6 +250,22 @@ function alertCard_(kind, al) {
   return '<div class="card"><h3>🔔 เตือนงวด<span class="sub">ดาว ' + esc(dt(al.chartDate)) + ' เทียบทุกงวดในสมุด</span></h3><ul class="list">' + li.join('') + '</ul>' +
     '<div class="muted" style="margin-top:6px">งวดเก่าแต่ละงวดมีไม่กี่งวด ใช้ประกอบการดู ไม่ใช่ทีเด็ด · ยิ่งส่งดาวต่อเนื่อง ยิ่งมีงวดให้เทียบ</div></div>';
 }
+/* ---------------- ดาวสัมพันธ์กัน เหมือนงวดไหน (เจ้าของสั่ง 7 ธ.ค. 69) ---------------- */
+function relCard_(kind, rel, chart) {
+  if (!rel.length) return '';
+  var li = rel.map(function (m) {
+    var hs = m.hits, show = hs.slice(0, 8).map(function (x) { return esc(thDate(x.date)) + ' = <b>' + esc(x.res) + '</b>'; }).join('<br>');
+    return '<li><span class="n">' + (hs.length || '–') + '</span><span><b>' + esc(m.label) + '</b><br>' +
+      (hs.length ? 'เหมือนงวด:<br>' + show + (hs.length > 8 ? '<br><span class="muted">และอีก ' + (hs.length - 8) + ' งวด</span>' : '') :
+       '<span class="muted">ยังไม่เคยมีในงวดที่มีผล</span>') + '</span></li>';
+  });
+  return '<details class="card fold" open><summary><h3>🔗 ดาวสัมพันธ์กัน เหมือนงวดไหน<span class="sub">ดาว ' + esc(thDate(chart.date)) + ' · แตะเพื่อพับ</span></h3></summary>' +
+    '<div class="howto"><div>• <b>เล็ง</b> = ดาวอยู่ตรงข้ามกัน (เส้นทะแยงผ่านกลางดวง) ส่งผลถึงกันตรง ๆ</div>' +
+    '<div>• <b>กุม</b> = ดาวอยู่ห้องเดียวกัน · <b>ตรีโกณ</b> = ห่างกัน 4 ห้อง (ดูเฉพาะกับจันทร์)</div>' +
+    '<div>• ตัวเลขซ้าย = มีคู่นี้มาแล้วกี่งวด · ใต้ชื่อ = งวดที่เคยมีคู่เดียวกัน และเลขที่ออก</div></div>' +
+    '<ul class="list">' + li.join('') + '</ul>' +
+    '<div class="muted" style="margin-top:6px">ดาวช้า (เสาร์ พฤหัส ราหู มฤตยู) อยู่คู่เดิมได้เป็นเดือน รายการเลยยาวติดกันหลายวัน · คู่ที่มีจันทร์เปลี่ยนเร็ว ซ้ำทุก ~27 วัน = ดูง่ายกว่า · ใช้ประกอบ ไม่ใช่ทีเด็ด</div></details>';
+}
 /** หลังเก็บดาว: คิดเตือนงวดของดาวนั้นแล้วส่งเข้าแชท (เงียบถ้าไม่มีอะไรเตือน · ส่งไม่ผ่านไม่กวนการเก็บดาว) */
 function sendAlert_(chart) {
   try {
@@ -277,6 +293,7 @@ function viewPredict_() {
   /* ดาวของหวยอีกชนิด (เช่นยังไม่ส่งดาวลาว 1 ธ.ค. แต่มีดาวไทย) ต้องเทียบกับสมุดของชนิดนั้น เวลาคนละเวลา ลัคนาคนละที่ */
   var ak = chart.kind || kind;
   try { h.push(alertCard_(ak, scAlerts_(ak, chart, iso, charts, results_(ak), pr))); } catch (e) { /* การ์ดเตือนพังห้ามลากหน้าทำนายพัง */ }
+  try { h.push(relCard_(ak, scRelMatches_(ak, chart, charts, results_(ak)), chart)); } catch (e) { /* เหมือนกัน */ }
 
   /* ช่องเลขแยกหลัก */
   h.push('<div class="card"><h3>เลขแยกหลัก<span class="sub">แตะช่องเพื่อดูเหตุผล</span></h3>');
@@ -732,6 +749,8 @@ function viewStats_() {
     st.pos.map(function (p) { return '<tr><td>' + esc(p.name) + '</td><td>' + Math.round(p.even / p.n * 100) + '%</td><td>' + Math.round((p.n - p.even) / p.n * 100) + '%</td><td class="mk1">' + p.hot.join(' ') + '</td><td class="bad">' + p.cold.join(' ') + '</td></tr>'; }).join('') +
     '</table><div class="muted" style="margin-top:8px">' + st.sets.map(function (s) { return esc(s.name) + ' มีเลขซ้ำ ' + s.dbl + '/' + st.n + ' งวด'; }).join(' · ') + '</div></div>');
 
+  try { h.push(lagnaCard_(kind, res)); } catch (e) { /* การ์ดนี้พังห้ามลากหน้าสถิติพัง */ }
+
   /* วัดสูตรกับของจริง */
   var bt = scBacktest_(kind, charts_(), res);
   h.push('<div class="card"><h3>วัดสูตรกับของจริง<span class="sub">ดวงวันไหน ใช้น้ำหนักจากก่อนวันนั้นเท่านั้น</span></h3>');
@@ -757,6 +776,32 @@ function viewStats_() {
         return sepCell_(kind, i, 'td') + '<td class="' + c + '">×' + x.w.toFixed(1) + '<br><span class="muted">' + x.top + '/' + x.k + '</span></td>';
       }).join('') + '</tr>';
     }).join('') + '</table></div><div class="muted" style="margin-top:6px">×น้ำหนักที่ใช้คิดงวดหน้า (1 = เท่าสุ่ม) · เขียว = แม่นกว่าสุ่ม · ตัวล่าง = เข้าอันดับ 1 กี่ครั้ง/กี่ดวง</div></div>');
+  return h.join('');
+}
+
+/* ---------------- เทียบลัคนาราศีจากผลทั้งหมด (เจ้าของสั่ง 7 ธ.ค. 69) ---------------- */
+function lagnaCard_(kind, res) {
+  var K = SC_KIND[kind], bk = scLagnaBook_(kind, charts_(), res);
+  var now = scPickChart_(charts_(), scNextDraw_(kind), kind), cur = now && now.lagna >= 0 && scFits_(now, kind) ? now.lagna : -1;
+  var gs = bk.groups.filter(function (g) { return g.n; });
+  if (!gs.length) return '';
+  gs.sort(function (a, b) { return (b.rasi === cur) - (a.rasi === cur) || a.rasi - b.rasi; });
+  var h = ['<details class="card fold" open><summary><h3>เทียบลัคนาราศี<span class="sub">' + esc(K.name) + ' ' + (bk.total - bk.none) + '/' + bk.total + ' งวด · แตะเพื่อพับ</span></h3></summary>'];
+  h.push('<div class="scroll"><table class="tbl"><tr><th>ลัคนา</th><th>งวด</th>' + K.pos.map(function (p, i) { return sepCell_(kind, i, 'th') + '<th>' + esc(p) + '</th>'; }).join('') + '</tr>');
+  gs.forEach(function (g) {
+    h.push('<tr' + (g.rasi === cur ? ' class="on"' : '') + '><td>' + (g.rasi === cur ? '👉 ' : '') + esc(g.name) + '</td><td>' + g.n + '<br><span class="muted">ดาว ' + g.exact + '</span></td>' +
+      g.hot.map(function (x, i) { return sepCell_(kind, i, 'td') + '<td class="' + (x.length ? 'mk1' : '') + '">' + (x.length ? x.join(' ') + '<br><span class="muted">' + g.max[i] + ' ครั้ง</span>' : '–') + '</td>'; }).join('') + '</tr>');
+  });
+  h.push('</table></div>');
+  gs.forEach(function (g) {
+    h.push('<details class="hist"' + (g.rasi === cur ? ' open' : '') + '><summary><span class="rd">' + (g.rasi === cur ? '👉 ' : '') + 'ลัคนา' + esc(g.name) + '</span><span class="hm">' + g.n + ' งวด</span></summary><div class="hb">' +
+      g.rows.map(function (r) { return esc(thDate(r.date)) + ' = <b>' + esc(r.res) + '</b>' + (r.est ? ' <span class="muted">(เทียบวัน)</span>' : ''); }).join('<br>') + '</div></details>');
+  });
+  h.push('<div class="howto"><b>อ่านยังไง</b>' +
+    '<div>• 👉 = ลัคนาของดาวล่าสุด (งวดหน้า) · ตาราง = เลขที่ออกบ่อยสุดของแต่ละหลัก เมื่อลัคนาอยู่ราศีนั้น</div>' +
+    '<div>• <b>ดาว</b> = งวดที่มีรูปดาวจริง · ที่เหลือ <b>(เทียบวัน)</b> = ไม่มีรูป ยืมลัคนาจากวันที่เดียวกันของปีที่มีดาว (เวลาเดิม ลัคนาวนซ้ำทุกปี)</div>' +
+    '<div>• ' + bk.none + ' งวดยังเทียบไม่ได้ — ช่วงวันที่ยังไม่เคยส่งดาว หรือตรงรอยต่อที่ลัคนาเพิ่งย้าย · ส่งดาวต่อเนื่อง ครบปีจะเทียบได้ทุกงวด</div>' +
+    '<div class="muted">แต่ละราศีมีแค่ไม่กี่สิบงวด เลขเด่นยังแกว่งง่าย ใช้ประกอบ ไม่ใช่การันตี</div></div></details>');
   return h.join('');
 }
 
