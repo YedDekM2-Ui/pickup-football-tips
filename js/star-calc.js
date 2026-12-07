@@ -758,11 +758,85 @@ function scAlertText_(kind, al) {
     '\n(งวดเก่ามีไม่กี่งวด ใช้ประกอบ ไม่ใช่ทีเด็ด)';
 }
 
+/* ---------------- ดาวสัมพันธ์กัน เหมือนงวดไหน (เจ้าของสั่ง 7 ธ.ค. 69) ----------------
+   ดาวที่อยู่ตรงข้ามกันผ่านกลางดวง (เล็ง) / ห้องเดียวกัน (กุม) / ห่าง 4 ห้อง (ตรีโกณ กับจันทร์) = ส่งผลถึงกัน
+   → ไล่ทุกคู่ในดาวนี้ แล้วบอกว่างวดเก่างวดไหนมีคู่เดียวกัน ออกอะไร */
+function scRelLabel_(key) {
+  var nm = function (d) { return SC_PL[d] + '(' + d + ')'; };
+  var m = /^เล็ง (\S)-(\S)$/.exec(key);
+  if (m) return 'เล็ง ' + nm(m[1]) + ' ↔ ' + nm(m[2]);
+  m = /^กุม (\S(?:\+\S)+)$/.exec(key);
+  if (m) return 'กุม ' + m[1].split('+').map(nm).join(' + ');
+  return key;
+}
+var SC_REL_RE = /^(เล็ง |กุม |จันทร์(กุม|เล็ง|ตรีโกณ)|ลัคนากุม)/;
+function scRelMatches_(kind, chart, charts, results) {
+  var mine = scFeat_(chart), past = [];
+  (charts || []).forEach(function (c) {
+    if (c === chart || (c.date === chart.date && c.kind === chart.kind) || !scFits_(c, kind) || !results[c.date]) return;
+    past.push({ date: c.date, res: results[c.date].join(''), f: scFeat_(c) });
+  });
+  past.sort(function (a, b) { return a.date < b.date ? 1 : -1; });
+  return Object.keys(mine).filter(function (k) { return SC_REL_RE.test(k); }).map(function (k) {
+    var hits = past.filter(function (p) { return p.f[k]; }).map(function (p) { return { date: p.date, res: p.res }; });
+    return { key: k, label: scRelLabel_(k), hits: hits };
+  }).sort(function (a, b) { return b.hits.length - a.hits.length || (a.key < b.key ? -1 : 1); });
+}
+
+/* ---------------- เทียบลัคนาราศีจากผลทั้งหมด (เจ้าของสั่ง 7 ธ.ค. 69) ----------------
+   งวดที่มีดาว = ลัคนาจริงจากดาว
+   งวดที่ไม่มีดาว = ยืมลัคนาจากวันที่เดียวกัน (วัน-เดือน) ของปีที่มีดาว — เวลาเดิมทุกงวด ลัคนาขึ้นกับตำแหน่งอาทิตย์ซึ่งวนซ้ำทุกปี
+   ยืมได้เมื่อ: มีดาววัน-เดือนนั้นตรงตัว หรือดาวก่อน/หลังที่ใกล้สุด (ห่างกันไม่เกิน 10 วัน) ลัคนาเดียวกัน
+   ดาววันเดียวกันแต่วันข้าง ๆ (±1) ลัคนาต่างกัน = อยู่รอยต่อ ไม่ยืม (เดาผิดง่าย) */
+var SC_DOY0 = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
+function scDoy_(iso) { var a = scYmd_(iso); return SC_DOY0[a[1] - 1] + Math.min(a[2], a[1] === 2 ? 28 : 31); }
+function scLagnaOf_(kind, iso, charts) {
+  var exact = null, ref = [];
+  (charts || []).forEach(function (c) {
+    if (!(c.lagna >= 0) || !scFits_(c, kind)) return;
+    if (c.date === iso && (!exact || c.kind === kind)) exact = c;
+    if (c.kind === kind || !c.kind) ref.push({ doy: scDoy_(c.date), lagna: c.lagna });
+  });
+  if (exact) return { lagna: exact.lagna, est: false };
+  var d = scDoy_(iso), lo = null, hi = null;
+  ref.forEach(function (r) {
+    if (r.doy <= d && (!lo || r.doy > lo.doy)) lo = r;
+    if (r.doy >= d && (!hi || r.doy < hi.doy)) hi = r;
+  });
+  if (!lo || !hi || lo.lagna !== hi.lagna || hi.doy - lo.doy > 10) return null;
+  var edge = ref.some(function (r) { return Math.abs(r.doy - d) === 1 && r.lagna !== lo.lagna; });
+  return edge ? null : { lagna: lo.lagna, est: true };
+}
+function scLagnaBook_(kind, charts, results) {
+  var K = SC_KIND[kind], g = [], none = 0;
+  for (var i = 0; i < 12; i++) g.push({ rasi: i, name: SC_RASI[i], rows: [], exact: 0, est: 0, cnt: K.pos.map(function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }) });
+  Object.keys(results).sort().reverse().forEach(function (iso) {
+    var L = scLagnaOf_(kind, iso, charts);
+    if (!L) { none++; return; }
+    var x = g[L.lagna], r = results[iso];
+    x.rows.push({ date: iso, res: r.join(''), est: L.est });
+    if (L.est) x.est++; else x.exact++;
+    r.forEach(function (dg, p) { x.cnt[p][+dg]++; });
+  });
+  g.forEach(function (x) {
+    x.n = x.rows.length;
+    /* เลขเด่นต่อหลัก: ออกบ่อยสุด ≥2 ครั้ง และมากกว่าค่าเฉลี่ย (n/10) */
+    x.hot = x.cnt.map(function (c) {
+      var mx = Math.max.apply(null, c);
+      if (mx < 2 || mx <= x.n / 10) return [];
+      return c.map(function (v, dg) { return v === mx ? String(dg) : ''; }).filter(String);
+    });
+    x.max = x.cnt.map(function (c) { return Math.max.apply(null, c); });
+  });
+  return { groups: g, none: none, total: Object.keys(results).length };
+}
+
 if (typeof module !== 'undefined') {
   module.exports = { SC_STAT: SC_STAT, scStatParse_: scStatParse_, scStatRel_: scStatRel_, scStatPairs_: scStatPairs_, SC_KIND: SC_KIND, SC_PL: SC_PL, SC_RASI: SC_RASI, SC_METHODS: SC_METHODS,
     scWd_: scWd_, scDayBranch_: scDayBranch_, scLunarGuess_: scLunarGuess_, scLunarParse_: scLunarParse_,
     scDayStar_: scDayStar_, scKalakini_: scKalakini_, scResultMap_: scResultMap_, scMethods_: scMethods_,
     scWeights_: scWeights_, scWeightsSeq_: scWeightsSeq_, scLunarFor_: scLunarFor_, scPredict_: scPredict_, scBacktest_: scBacktest_, scStats_: scStats_,
     scNextDraw_: scNextDraw_, scPickChart_: scPickChart_, scFits_: scFits_, scIsDraw_: scIsDraw_, scLastDraw_: scLastDraw_, scMissingDraws_: scMissingDraws_, scAddDays_: scAddDays_, scDead_: scDead_, scCtx_: scCtx_, scLunarText_: scLunarText_,
-    scFeat_: scFeat_, scSim_: scSim_, scPrevChart_: scPrevChart_, scChanges_: scChanges_, scAlerts_: scAlerts_, scAlertText_: scAlertText_ };
+    scFeat_: scFeat_, scSim_: scSim_, scPrevChart_: scPrevChart_, scChanges_: scChanges_, scAlerts_: scAlerts_, scAlertText_: scAlertText_,
+    scRelLabel_: scRelLabel_, scRelMatches_: scRelMatches_, scDoy_: scDoy_, scLagnaOf_: scLagnaOf_, scLagnaBook_: scLagnaBook_ };
 }
