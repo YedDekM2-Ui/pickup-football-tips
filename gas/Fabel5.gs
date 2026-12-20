@@ -40,7 +40,7 @@ var F5_LABEL = {
   // ⚠️ ต้องตรงกับ RULES[...]["label"] ใน fb_watch.py เป๊ะ ไม่งั้นการ์ดกับใบเฉลยผลพูดคนละคำ
   //    bh_g1 ท่อน "(เต็งไม่แพ้หรืออาจจะแซงได้)" เจ้าของสั่งใส่เอง — วัดได้ 54.1% (n=344)
   //    ไม่ใช่ 86.1% ที่เป็นเลขของเกณฑ์จริง → ต้องมี F5_NOTE กำกับเสมอ
-  lv_nolose: 'พักครึ่งยังเสมอ แต่เขาทายเต็งไว้แรง → เต็งไม่น่าแพ้',
+  lv_nolose: 'พักครึ่งยังเสมอ เต็งเน้นๆ → เต็งไม่น่าแพ้',
   bts1_g1:   'ครึ่งแรกยิงอยู่ฝั่งเดียว แต่เขาทายว่ายิงกันทั้งคู่ → อีกฝั่งอาจยิงคืนได้อย่างน้อย 1 ลูก',
   bh_g1:     'เต็งตามอยู่ครึ่งแรก → ครึ่งหลังยังมีลูกมาอีก (เต็งไม่แพ้หรืออาจจะแซงได้)',
   over_g1:   'ครึ่งแรกบอลต่ำ แต่เขาทายว่าเกมนี้จะยิงได้ครึ่งหลัง → มีอีกอย่างน้อย 1 ลูก',
@@ -126,20 +126,30 @@ function f5Int_(v) {
  * ⚠️ ถ้อยคำต้องตรงกับ f5Judge_ ข้างล่างเป๊ะ และตรงกับ _bet() ใน fb_watch.py
  * ตลาดเก่าที่เลิกเตือนแล้วคืน '' — ไม่รู้ก็ไม่พูด ดีกว่าพูดผิด
  */
-/* 6 ธ.ค. 69 เจ้าของสั่ง "ใบตอบ ตอบๆแบบนี้พอ" (ตัวอย่าง: 🎯 กินเมื่อ: Aberystwyth Town ชนะ)
-   ใบตอบรู้ผลจบแล้ว → พูดตามที่เกิดจริง: ชนะ = "X ชนะ" · เสมอ = "X เสมอ" · แพ้/ไม่รู้ = เงื่อนไขเต็ม
-   ตลาดลูก = เส้นเดียวกับการ์ดเตือน (fb_watch _win_short): รอสูง{ลูกพักครึ่ง+0.75}-{+1}
-   HS/GS/HH/GH ไม่ส่งมา = ถ้อยคำเดิม (ไม่รู้ก็ไม่เดา) */
+// AH applies to the indicated favourite when half-time was level.
+function f5Line_(rest) {
+  var m=rest.match(/(?:^|\s)(?:(บ้าน|เยือน)\s*)?(ต่อ|รอง|AH)\s*(?:อีก\s*)?([+-]?\d+(?:\.\d+)?)(?=\s|$)/i);
+  if(!m)return null;
+  var v=Number(m[3]);
+  if(!Number.isFinite(v)||!Number.isInteger(v*4)||Math.abs(v)>20)return null;
+  if(m[2]==='ต่อ')v=-Math.abs(v);
+  else if(m[2]==='รอง')v=Math.abs(v);
+  else if(v!==0&&!/^[+-]/.test(m[3]))return null;
+  return {side:m[1],value:v,rest:rest.replace(m[0],' ')};
+}
+function f5Bill_(head,HS,GS,HH,GH,line){
+  if(!line || HH==null || HH!==GH || !/^(บ้าน|เยือน)/.test(head))
+    return 'ผลบิลยังไม่ทราบ · ระบุราคาฝั่งเต็ง เช่น '+HS+'-'+GS+' จบ ต่อ 0.5';
+  var side=line.side||(head.indexOf('เยือน')===0?'เยือน':'บ้าน');
+  var diff=side==='เยือน'?GS-HS:HS-GS;
+  var labels={WIN_FULL:'ได้เต็ม',WIN_HALF:'ได้ครึ่ง',PUSH:'คืนทุน',LOSS_HALF:'เสียครึ่ง',LOSS_FULL:'เสียเต็ม'};
+  return 'บิล'+side+' AH '+(line.value>0?'+':'')+line.value+' · '+labels[stlVerdict_(diff+line.value)];
+}
 function f5Need_(mkt, head, home, away, HS, GS, HH, GH) {
   if (mkt === 'lv_nolose') {
     var isAway = String(head).indexOf('เยือน') === 0;
     var team = isAway ? away : home;
-    if (HS != null && GS != null) {
-      var mine = isAway ? GS : HS, their = isAway ? HS : GS;
-      if (mine > their) return team + ' ชนะ';
-      if (mine === their) return team + ' เสมอ';
-    }
-    return team + ' ชนะ หรือ เสมอ';
+    return team + ' ไม่แพ้';
   }
   if (mkt === 'bts1_g1' || mkt === 'bh_g1' || mkt === 'over_g1') {
     if (HH != null && GH != null) {
@@ -214,6 +224,12 @@ function f5CatchReply_(chatId, msg) {
   // ── นาทีที่ยิง + คำว่า "จบ" ────────────────────────────────────────────────
   // เอาสกอร์ออกจากข้อความก่อนค่อยหาเลขนาที ไม่งั้นไปคว้าเลขสกอร์มาเป็นนาที
   var rest = t.replace(mm[0], ' ');
+  var line = f5Line_(rest);
+  if(line)rest=line.rest;
+  if(/ต่อ|รอง|\bAH\b|[+.-]\d/i.test(rest)){
+    tgSend_(chatId,'ระบุราคาเดียว เช่น '+HS+'-'+GS+' จบ ต่อ 0.5');
+    return true;
+  }
   var gmn = rest.match(/(\d{1,3})/);
   gmn = gmn ? parseInt(gmn[1], 10) : null;
   if (gmn !== null && (gmn < 1 || gmn > 130)) gmn = null;   // นอกช่วงนาทีบอล = ไม่ใช่นาที
@@ -231,7 +247,7 @@ function f5CatchReply_(chatId, msg) {
 
   var r = sh.getRange(row, 1, 1, F5_HEADER.length).getValues()[0];
   var mkt = String(r[3]), head = String(r[4]), home = String(r[7]), away = String(r[8]);
-  var ht = String(r[10]).split('-');
+  var ht = f5Score_(r[10]).split('-');
   var HH = f5Int_(ht[0]), GH = f5Int_(ht[1]);
   var p1 = r[16] === '' ? null : Number(r[16]), p2 = r[17] === '' ? null : Number(r[17]);
   var again = String(r[F5_C.res - 1] || '') !== '';
@@ -246,13 +262,16 @@ function f5CatchReply_(chatId, msg) {
 
   var mark = g === null ? '⚠️ ตัดสินไม่ได้ (ข้อมูลใบนี้ไม่ครบ)' : (g ? '✅ เข้า' : '❌ ไม่เข้า');
   var need = f5Need_(mkt, head, home, away, HS, GS, HH, GH);
+  if(mkt==='lv_nolose'){
+    mark=f5Bill_(head,HS,GS,HH,GH,line);
+    need='ใบเตือน '+need+' · '+(g===null?'ข้อมูลไม่ครบ':g?'ถูก':'ผิด');
+  }
   tgSend_(chatId,
     (again ? '✏️ แก้ผลเป็น ' : '') + mark + '\n' +
     home + ' ' + HS + '-' + GS + ' ' + away +
     (gmn === null ? '' : "  (ยิงนาที " + gmn + "')") + '\n' +
-    (need ? '🎯 กินเมื่อ: ' + need + '\n' : '') +
-    '📊 ' + (F5_LABEL[mkt] || head) + '\n' +
-    f5Tally_(sh), false);   /* ตัดบรรทัด 📎 แล้ว — เจ้าของสั่ง 6 ธ.ค. 69 */
+    (need ? (mkt==='lv_nolose'?'🎯 ':'🎯 กินเมื่อ: ') + need + '\n' : '') +
+    f5Tally_(sh, mkt), false);   /* ตัดบรรทัด 📎 แล้ว — เจ้าของสั่ง 6 ธ.ค. 69 */
   return true;
 }
 
@@ -270,21 +289,22 @@ function f5At_(v) {
 }
 function f5Day_(v) { return f5At_(v).slice(0, 10); }
 
-/** บรรทัดสรุปท้ายข้อความยืนยัน — วันนี้กี่ใบ / รวมทั้งหมดกี่ % */
-function f5Tally_(sh) {
+/** บรรทัดสรุปท้ายข้อความยืนยัน — เฉพาะตลาดเดียวกับใบเตือน */
+function f5Tally_(sh, mkt) {
   var last = sh.getLastRow();
   if (last < 2) return '';
   var v = sh.getRange(2, 1, last - 1, F5_HEADER.length).getValues();
   var today = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyy-MM-dd');
   var dn = 0, dh = 0, an = 0, ah = 0;
   for (var i = 0; i < v.length; i++) {
+    if (String(v[i][3]) !== mkt) continue;
     var res = String(v[i][F5_C.res - 1] || '');
     if (res !== 'ถูก' && res !== 'ผิด') continue;
     an++; if (res === 'ถูก') ah++;
     if (f5Day_(v[i][0]) === today) { dn++; if (res === 'ถูก') dh++; }
   }
   if (!an) return '';
-  return 'วันนี้ ' + dh + '/' + dn + ' · รวม ' + ah + '/' + an +
+  return '📊 ใบเตือนตลาดนี้ วันนี้ ' + dh + '/' + dn + ' · รวม ' + ah + '/' + an +
          ' (' + Math.round(ah * 1000 / an) / 10 + '%)' +
          (an < 20 ? ' — ยังน้อยกว่า 20 ใบ อย่าเพิ่งเชื่อ' : '');
 }
