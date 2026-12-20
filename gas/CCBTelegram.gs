@@ -115,7 +115,14 @@ function ccbReport_(k,d,action,arg,data,valid,n,today){
   var first=ccbRecord_(k,d,{n:n,hash:fingerprint,nums:final.map(function(x){return x.six||x.four;})});
   if(!first)return msg('ปิดคัดแล้ว','รอผลยืนยัน');
   var list=action==='top'?top:action==='two'?final.slice(0,2):final;
-  var body=list.map(function(x,i){return (i+1)+'. <code>'+(x.six||x.four)+'</code> '+x.score.toFixed(2)+'/90 · '+x.four.slice(-3)+' / '+x.four.slice(-2);}).join('\n');
+  var label=action==='top'?'10 อันดับ':'เลขคัด B · '+list.length+' ชุด';
+  var body='<b>'+label+'</b> · เรียงตามคะแนน\n'+list.map(function(x,i){
+    return (i+1)+'. <code>'+(x.six||x.four)+'</code> · '+x.score.toFixed(2)+'/90';
+  }).join('\n');
+  if(action!=='top'){
+    body+='\nท้าย 3  <code>'+list.map(function(x){return x.four.slice(-3);}).join(' ')+'</code>'+
+      '\nท้าย 2  <code>'+list.map(function(x){return x.four.slice(-2);}).join(' ')+'</code>';
+  }
   if(thai)body+=rank.full?'\nจับคู่หน้าตามอันดับ (ทดลอง) · คะแนนท้าย 4 เท่านั้น'+(rank.heads<10?'\nคู่หน้ามี '+rank.heads+' คู่':''):'\nขาด 2 หลักหน้า '+train.filter(function(r){return !r.six;}).length+' งวด · แสดงท้าย 4 เท่านั้น';
   body+='\nท้าย 4 เคยออกแล้ว '+top.filter(function(x){return x.seen;}).length+'/10';
   if(action==='why'){
@@ -147,18 +154,22 @@ function ccbRoute_(chat,user,text,cb){
     else if(/2\s*ชุด/.test(rest))a='two';
     var today=lotTodayISO_(), valid=ccbCalendar_(k), data=ccbRows_(k);
     var d=cb?ccbDay_(m[3]):today;
-    if(!cb&&(/งวดหน้า|งวดถัดไป/.test(rest)||a==='why'||a==='top'||a==='two'||/ชุดสุดท้าย/.test(rest))){
-      if(/งวดหน้า|งวดถัดไป/.test(rest)||!valid(today)||ccbClosed_(k,today))d=ccbFind_(valid,today,1);
+    var pick=['final','top','two','why'].indexOf(a)>=0;
+    if(!cb && pick && !/วันนี้/.test(rest)){
+      if(/งวดหน้า|งวดถัดไป/.test(rest)||!valid(today)||ccbClosed_(k,today)||
+         data.rows.some(function(r){return r.d===today;}))d=ccbFind_(valid,today,1);
     }
     if(a==='prev'&&!cb)d=ccbFind_(valid,today,-1);
     var next=ccbFind_(valid,d,1), prev=ccbFind_(valid,d,-1);
     function btn(label,action,date){return {text:label,callback_data:['ccb',k,action,date||d,user].join(':')};}
-    var buttons=[[btn('งวดถัดไป','final',next),btn('10 อันดับ','top')],
-      [btn('ชุดสุดท้าย','final'),btn('เหตุผล','why')],
+    var body=ccbReport_(k,d,a,arg,data,valid,cfg.n,today);
+    var target=d;
+    if(!valid(d)||ccbClosed_(k,d)||data.rows.some(function(r){return r.d===d;}))target=next;
+    var buttons=[[btn('เลขคัด B · '+ccbLabel_(target).slice(0,5),'final',target),btn('เน้น 2 ชุด','two',target)],
+      [btn('ดู 10 อันดับ','top',target),btn('ทำไมเลือกชุดนี้','why',target)],
       [btn('สถิติย้อนหลัง','stats'),btn('ทดสอบย้อนหลัง','back')],
       [btn('ตรวจผลงวดก่อน','prev',prev),btn('กลับเมนูหลัก','home')]];
-    if(k==='lao')buttons[1].push(btn('2 ชุดแรก','two'));
-    var body=ccbReport_(k,d,a,arg,data,valid,cfg.n,today);
+    if(target===d && d<=today)buttons.push([btn('งวดถัดไป','final',next)]);
     var res=tgApi_('sendMessage',{chat_id:chat,text:body,parse_mode:'HTML',reply_markup:{inline_keyboard:buttons}});
     if(!res.ok)tgSend_(chat,body.replace(/<\/?code>/g,''));
   }catch(e){tgSend_(chat,'CC Lottery B ตรวจวันที่หรือข้อมูลไม่สำเร็จ พักคัดก่อนครับ');}
