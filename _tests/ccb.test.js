@@ -36,7 +36,7 @@ test('CCB shared source, zeros, revisions, duplicates and missing first prize',(
 });
 test('CCB owner, aliases, old buttons, market binding, home and no duplicate snapshot',()=>{
  const g=env();
- g.ask('/laob');ok(g.sent[0].text.includes('ไม่มีงวด'));
+ g.ask('/laob');ok(g.sent[0].text.includes('เลขคัด B · 3 ชุด'));
  const buttons=g.sent[0].reply_markup.inline_keyboard;
  const next=buttons[0][0].callback_data;
  g.click(next,2);eq(g.sent.length,1);
@@ -65,4 +65,21 @@ test('CCB walk forward uses strict past, stale and closed draws blocked',()=>{
  g.raw.lao.pop();g.ask('/laob งวดหน้า');ok(g.sent.at(-1).text.includes('พักคัด'));
  g.ccbClosed_=()=>true;g.ask('/thaib งวดหน้า');ok(g.sent.at(-1).text.includes('ปิดคัด'));
  eq(seen.length,2);
+});
+
+test('Both B menus immediately show compressed picks, no-draw day and fixed buttons',()=>{
+ const g=env();
+ for(const [cmd,n,date] of [['หวยไทยB',6,'02/01/2570'],['หวยลาวB',3,'21/12/2569']]){
+   g.ask(cmd);
+   const m=g.sent.at(-1);
+   ok(m.text.includes(date)&&m.text.includes('เลขคัด B · '+n+' ชุด'),m.text);
+   const keys=m.reply_markup.inline_keyboard;
+   g.click(keys[0][1].callback_data);
+   const two=g.sent.at(-1).text;
+   ok(two.includes(date)&&two.includes('เลขคัด B · 2 ชุด'));
+   eq(two.split('ท้าย 3  ')[0].split('/90').length,3);
+   g.ask(cmd+' วันนี้');ok(g.sent.at(-1).text.includes('ไม่มีงวด'));
+   g.click(g.sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data);
+   ok(g.sent.at(-1).text.includes(date));
+ }
 });
