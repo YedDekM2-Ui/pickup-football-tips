@@ -31,14 +31,16 @@ function makeSheet_(name, initialRows) {
       rows.push(r.map((v, i) => coerce(v, `${at},${i + 1}`)));
     },
     getDataRange: () => ({ getValues: () => rows.map((r) => r.slice()) }),
-    getRange: (r, c, nr, nc) => ({
-      setNumberFormat: (f) => {
+    getRange: (r, c, nr=1, nc=1) => ({
+      setValue(v) { this.setValues([[v]]); return this; },
+      setNumberFormat(f) {
         for (let i = 0; i < nr; i++) for (let k = 0; k < nc; k++) fmt[`${r + i},${c + k}`] = f;
         if (f === '@') {
           for (let k = 0; k < nc; k++) {
             if (textCols.indexOf(c + k) < 0) textCols.push(c + k);
           }
         }
+        return this;
       },
       clearContent: () => {
         for (let i = 0; i < nr; i++) if (rows[r + i - 1]) rows[r + i - 1] = [];

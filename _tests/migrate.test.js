@@ -309,13 +309,50 @@ test('cfgstat ต้องบอกโหมดรับข้อความด
 });
 
 /* ---------- ใบตอบผล FABEL5 แบบสั้น (เจ้าของสั่ง 6 ธ.ค. 69) ---------- */
-test('f5Need_ ใบตอบพูดตามผลจริง: ชนะ/เสมอ · ตลาดลูก = รอสูงตามสกอร์พักครึ่ง', () => {
+test('f5Need_ ใบตอบคงเงื่อนไขไม่แพ้ · ตลาดลูก = รอสูงตามสกอร์พักครึ่ง', () => {
   const g = env({});
   eq(g.f5Need_('lv_nolose', 'เยือนไม่แพ้', 'Llantwit Major', 'Aberystwyth Town', 1, 3, 1, 1),
-     'Aberystwyth Town ชนะ');
-  eq(g.f5Need_('lv_nolose', 'บ้านไม่แพ้', 'A', 'B', 2, 2, 1, 1), 'A เสมอ');
-  eq(g.f5Need_('lv_nolose', 'บ้านไม่แพ้', 'A', 'B', 0, 1, 0, 0), 'A ชนะ หรือ เสมอ');
+     'Aberystwyth Town ไม่แพ้');
+  eq(g.f5Need_('lv_nolose', 'บ้านไม่แพ้', 'A', 'B', 2, 2, 1, 1), 'A ไม่แพ้');
+  eq(g.f5Need_('lv_nolose', 'บ้านไม่แพ้', 'A', 'B', 0, 1, 0, 0), 'A ไม่แพ้');
   eq(g.f5Need_('bts1_g1', 'x', 'A', 'B', 0, 1, 0, 1), 'รอสูง1.75-2');
   eq(g.f5Need_('over_g1', 'x', 'A', 'B', 2, 0, 0, 0), 'รอสูง0.75-1');
   eq(g.f5Need_('bh_g1', 'x', 'A', 'B'), 'มีประตูอีกอย่างน้อย 1 ลูก หลังจากใบเตือน');
+});
+
+test('F5 Kayserispor: same market only, pending excluded', () => {
+  const g=env({});
+  eq(g.f5Judge_('lv_nolose',1,1,1,1,72,10),true);
+  eq(g.f5Need_('lv_nolose','บ้านไม่แพ้','Kayserispor','Boluspor',1,1,1,1),'Kayserispor ไม่แพ้');
+  const today=g.Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd');
+  function row(m,r,d=today){const a=[d];a[3]=m;a[12]=r;return a;}
+  const v=[row('lv_nolose','ถูก'),row('over_g1','ถูก'),row('lv_nolose','ผิด','2025-01-01'),row('lv_nolose','')];
+  const sh={getLastRow:()=>5,getRange:()=>({getValues:()=>v})};
+  ok(g.f5Tally_(sh,'lv_nolose').includes('วันนี้ 1/1 · รวม 1/2 (50%)'));
+});
+
+test('F5 Asian handicap settlement is separate from alert accuracy',()=>{
+  const g=env({});
+  const bill=(t)=>g.f5Bill_('บ้านไม่แพ้',1,1,1,1,g.f5Line_(t));
+  ok(bill('จบ ต่อ 0.5').endsWith('เสียเต็ม'));
+  ok(bill('จบ ต่อ 0.25').endsWith('เสียครึ่ง'));
+  ok(bill('จบ AH 0').endsWith('คืนทุน'));
+  ok(bill('จบ').includes('ยังไม่ทราบ'));
+  ok(g.f5Bill_('เยือนไม่แพ้',1,2,1,1,g.f5Line_('จบ AH -0.75')).endsWith('ได้ครึ่ง'));
+  eq(g.f5Line_('จบ ต่อ 0.33'),null);
+  ok(!/\d/.test(g.f5Line_('จบ ต่อ 1.5').rest));
+});
+
+test('Kayserispor 1-1 at HT and FT, home -0.5 loses despite unbeaten alert',()=>{
+ const g=env({}),r=Array(g.F5_HEADER.length).fill('');
+ Object.assign(r,{0:'2026-12-20',1:777,3:'lv_nolose',4:'บ้านไม่แพ้',7:'Kayserispor',8:'Boluspor',10:'1-1',16:72,17:10});
+ g.f5Sheet_().appendRow(r);
+ const rep={message_id:777,text:'⚽ บ้านไม่แพ้'};
+ for(const t of ['1-1 จบ บ้านต่อ -0.5','1-1 จบ บ้านต่ออีก-0.5','1-1 จบ']){
+   ok(g.f5CatchReply_('111',{reply_to_message:rep,text:t}));
+   const msg=g.__sent.at(-1).text;
+   ok(msg.includes(t==='1-1 จบ'?'ยังไม่ทราบ':'บิลบ้าน AH -0.5 · เสียเต็ม'),msg);
+   ok(msg.includes('ใบเตือน Kayserispor ไม่แพ้ · ถูก')&&!msg.includes('✅ เข้า'),msg);
+   ok(msg.includes('รวม 1/1'),msg);
+ }
 });

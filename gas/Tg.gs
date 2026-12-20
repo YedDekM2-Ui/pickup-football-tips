@@ -104,7 +104,7 @@ function tgSetHook_(execUrl) {
   execUrl = u;
   var r = tgApi_('setWebhook', {
     url: tgHookUrl_(execUrl),
-    allowed_updates: ['message'],
+    allowed_updates: ['message', 'callback_query'],
     drop_pending_updates: true
   });
   if (r.ok === true) {
@@ -170,7 +170,7 @@ function tgPoll_() {
     var ps = PropertiesService.getScriptProperties();
     var off = Number(ps.getProperty('TG_OFFSET') || 0) || 0;
     var r = tgApi_('getUpdates', { offset: off, limit: TG_POLL_MAX_, timeout: 0,
-                                   allowed_updates: ['message'] });
+                                   allowed_updates: ['message', 'callback_query'] });
     if (!r.ok) return { ok: false, error: r.error || 'ถามเทเลแกรมไม่ได้' };
     var ups = r.result || [], n = 0, bad = 0;
     for (var i = 0; i < ups.length; i++) {
@@ -297,6 +297,7 @@ function tgDiag_() {
 /* ---------- เนื้อความที่บอทตอบ ---------- */
 
 var TG_MENU_ =
+  'หวยลาวB · หวยไทยB  /laob  /thaib\n' +
   'คำสั่งที่ใช้ได้\n' +
   '/บิล — บิลที่ยังไม่รู้ผล\n' +
   '/สรุป — กำไรขาดทุนสะสม\n' +
@@ -422,6 +423,13 @@ function tgFresh_(uid) {
 }
 
 function tgHandle_(update, nowMs) {
+  var cb = update && update.callback_query;
+  if (cb) {
+    var room = String(cb.message && cb.message.chat && cb.message.chat.id || '');
+    if (room && room === tgChat_() && tgFresh_(update.update_id))
+      ccbRoute_(room, String(cb.from && cb.from.id || ''), '', cb);
+    return '';
+  }
   var msg = (update && update.message) || null;
   if (!msg) return '';
   if (!tgFresh_(update && update.update_id)) { tgMark_('ข้อความซ้ำ'); return ''; }
@@ -441,6 +449,7 @@ function tgHandle_(update, nowMs) {
   if (chat !== owner) { tgMark_('ไม่ใช่เจ้าของ', chat); return ''; }   /* คนอื่นทัก = เงียบสนิท ไม่บอกว่ามีบอทอยู่ */
   tgMark_('ถึงตัวตอบ', chat);
 
+  if (typeof ccbRoute_ === 'function' && ccbRoute_(chat, String(msg.from && msg.from.id || ''), text, null)) return '';
   /* ตอบใต้ใบถามผลหวย (Reply) = เลขหวยแน่นอน ต้องจบที่ทางหวยเท่านั้น
      ด่านนี้ห้ามย้ายลงไปอยู่ใต้คำสั่งอื่น — บทเรียน PIKTAX 16 ส.ค. 69
      เจ้าของตอบ "4615" มาตัวเดียว แล้วมันไหลไปตัวอ่านรายการเงิน ลงบิลถอน 4,615 บาท */
@@ -612,6 +621,8 @@ function tgSetChat_(id) {
    คำสั่งจริงของบอทเป็นไทย เลยต้องมีชื่ออังกฤษคู่กันไว้ แล้วแปลงกลับตอนรับข้อความ
    ปุ่มลัด (tgKeyboard_) กับเมนูตัวหนังสือ (TG_MENU_) ยังเป็นไทยเหมือนเดิม */
 var TG_CMDS_ = [
+  { command: 'thaib', thai: 'หวยไทยB', desc: 'CC Lottery B ไทย' },
+  { command: 'laob', thai: 'หวยลาวB', desc: 'CC Lottery B ลาว' },
   { command: 'help',         thai: '/เมนู',        desc: 'เมนูคำสั่งทั้งหมด' },
   { command: 'picktips',     thai: '/ทีเด็ด',      desc: 'ทีเด็ดที่ผ่านเกณฑ์' },
   { command: 'matches',      thai: '/คู่',          desc: 'คู่ที่ยังไม่เตะ' },
@@ -659,6 +670,7 @@ function tgSetCommands_() {
 function tgKeyboard_() {
   return {
     keyboard: [
+      [{ text: 'หวยลาวB' }, { text: 'หวยไทยB' }],
       [{ text: '/ทีเด็ด' }, { text: '/คู่' }],
       [{ text: '/บิล' }, { text: '/สรุป' }],
       [{ text: '/คิดผล' }, { text: '/หาคู่' }],
