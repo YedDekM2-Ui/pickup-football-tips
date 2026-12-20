@@ -80,3 +80,31 @@ test('lotAutoAsk_ — หวยลาว 21:00 ยังไม่ถาม · 22
   eq(askEnv(21).indexOf('lao'), -1);
   ok(askEnv(22).indexOf('lao') >= 0, '22:00 ต้องถาม');
 });
+
+test('Moved dates and Telegram backfill', () => {
+  const g = env(22);
+  eq(g.lotDueDraws_('thai','2027-01-02',20), ['2026-12-17','2027-01-02']);
+  eq(g.lotDueDraws_('lao','2026-12-03',1), ['2026-12-03']);
+  eq(g.lotDateToISO_(g.lastDrawDate_(new Date(2027,0,1,18))), '2026-12-17');
+  eq(g.lotDateToISO_(g.nextDrawDate_(new Date(2026,11,17))), '2027-01-02');
+});
+test('Extra chart day by kind, once and only after draw', () => {
+  const g = env(18);
+  g.ST_TIME_OK_ = {'15:35':'thai','20:25':'lao'};
+  g.stCharts_ = () => [{date:'2027-02-04',kind:'thai',time:'15:35'}];
+  eq(g.lotDueDraws_('thai','2027-02-04',1), ['2027-02-04']);
+  g.lotRecordedISO_ = () => ({'2027-02-04':true});
+  eq(g.lotDueDraws_('thai','2027-02-04',1), []);
+});
+
+test('Telegram asks for moved Thai date at 18 only once and respects skip', () => {
+  const g = env(18), calls = [];
+  g.lotTodayISO_ = () => '2026-12-17';
+  g.lotRecordedISO_ = () => ({'2026-12-01':true});
+  g.askThaiLottery_ = () => calls.push(g.lotDueDraws_('thai',g.lotTodayISO_()));
+  g.lotAutoAsk_();
+  g.lotAutoAsk_();
+  eq(calls,[['2026-12-17']]);
+  g.lotDrawListAdd_(g.LOT_DUE.PROP_SKIP,'thai','2026-12-17');
+  eq(g.lotDueDraws_('thai',g.lotTodayISO_()),[]);
+});

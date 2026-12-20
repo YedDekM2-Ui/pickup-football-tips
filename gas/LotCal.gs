@@ -17,9 +17,11 @@ var DAY_NAME_TH = ['อาทิตย์', 'จันทร์', 'อังค�
 /** งวดหวยไทยถัดไป (ออกทุกวันที่ 1 และ 16) จากวันที่อ้างอิง */
 function nextDrawDate_(ref) {
   var d = ref ? new Date(ref) : new Date();
-  var y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
-  if (day < 16) return new Date(y, m, 16);
-  return new Date(y, m + 1, 1);   // ข้ามเดือนอัตโนมัติ
+  for (var i = 1; i <= 60; i++) {
+    var n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (i));
+    if (isThaiDrawDay_(lotDateToISO_(n))) return n;
+  }
+  throw new Error('No Thai draw in range');
 }
 
 /** งวดหวยไทยที่เพิ่งออก (ล่าสุด ≤ วันนี้) — ใช้ตอนบันทึกผล
@@ -27,10 +29,11 @@ function nextDrawDate_(ref) {
  *     ไม่งั้นลงผลงวดที่แล้วตอนเช้าวันงวด จะถูกบันทึกเป็นงวดวันนี้ */
 function lastDrawDate_(ref) {
   var d = ref ? new Date(ref) : new Date();
-  var y = d.getFullYear(), m = d.getMonth(), day = d.getDate();
-  if ((day === 1 || day === 16) && d.getHours() < 16)
-    return day === 16 ? new Date(y, m, 1) : new Date(y, m - 1, 16);   // m-1 = ธ.ค. ปีก่อนได้เอง
-  return new Date(y, m, day >= 16 ? 16 : 1);
+  for (var i = (d.getHours() < 16 ? 1 : 0); i <= 60; i++) {
+    var n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (-i));
+    if (isThaiDrawDay_(lotDateToISO_(n))) return n;
+  }
+  throw new Error('No Thai draw in range');
 }
 
 /** วันออกหวยลาว = จันทร์–ศุกร์ (ไม่ออก เสาร์-อาทิตย์) */
@@ -42,11 +45,11 @@ function isLaoDrawDay_(d) {
 /** งวดหวยลาวถัดไป (ทุก จ.–ศ.) — วันออกก่อน 21:00 ถือเป็นงวดวันนี้ */
 function nextLaoDrawDate_(ref) {
   var d = ref ? new Date(ref) : new Date();
-  if (isLaoDrawDay_(d) && d.getHours() < 21)
+  if (isLaoDrawDayISO_(lotDateToISO_(d)) && d.getHours() < 21)
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
   for (var i = 1; i <= 7; i++) {
     var n = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i);
-    if (isLaoDrawDay_(n)) return n;
+    if (isLaoDrawDayISO_(lotDateToISO_(n))) return n;
   }
   return d;
 }
@@ -56,10 +59,10 @@ function nextLaoDrawDate_(ref) {
  *     ตรงกับกติกาของ nextLaoDrawDate_ ที่ถือว่าก่อน 21:00 งวดวันนี้ยังเป็น "งวดหน้า" */
 function lastLaoDrawDate_(ref) {
   var d = ref ? new Date(ref) : new Date();
-  var start = (isLaoDrawDay_(d) && d.getHours() < 21) ? 1 : 0;
+  var start = (isLaoDrawDayISO_(lotDateToISO_(d)) && d.getHours() < 21) ? 1 : 0;
   for (var i = start; i <= 8; i++) {
     var n = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i);
-    if (isLaoDrawDay_(n)) return n;
+    if (isLaoDrawDayISO_(lotDateToISO_(n))) return n;
   }
   return d;
 }

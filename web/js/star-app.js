@@ -119,7 +119,7 @@ function chartDateList_(sel, kind) {
   var out = [], t = todayIso();
   for (var i = -45; i <= 60; i++) {
     var d = scAddDays_(t, -i);
-    if (d === sel || !kind || scIsDraw_(kind, d)) out.push(d);
+    if (d === sel || !kind || scIsDraw_(kind, d) || (kind === 'thai' && !['2026-12-16', '2026-12-30', '2027-01-01'].includes(d))) out.push(d);
   }
   if (sel && out.indexOf(sel) < 0) { out.push(sel); out.sort().reverse(); }
   return out;
@@ -394,7 +394,7 @@ function applyTime_(d, rt) {
   if (!rt.ok) { d.timeBad = rt.text; d.time = ''; return; }           /* อ่านได้แต่ไม่ใช่ 15:35/20:25 = ผิดเวลา */
   d.time = rt.text; d.kind = kindOfTime_(rt.text); d.timeSrc = 'ตัวเลขในรูป';
   if (d.editOf) return;   /* ดวงที่กดแก้มา วันที่เดิมห้ามขยับ */
-  if (!scIsDraw_(d.kind, d.date)) d.date = scNextDraw_(d.kind);
+  if (!d.date) d.date = scNextDraw_(d.kind);
   d.lunar = scLunarText_(scLunarGuess_(d.date));
 }
 /** ข้อความเตือนเวลา (ว่าง = ใช้ได้) */
@@ -546,7 +546,7 @@ function readPic_(file) {
 }
 
 function gotRead_(r, diag) {
-  var iso = (S.draft && S.draft.date) || defaultChartDate_();
+  var iso = (S.draft && S.draft.date) || defaultChartDate_(r.time && r.time.ok && kindOfTime_(r.time.text));
   var d = blankDraft_(iso), cv = r.cv;
   /* อ่านรูปใหม่ระหว่างแก้ฟอร์ม = เก็บชนิด/เวลาที่เลือกไว้ ไม่รีเซ็ต */
   if (S.draft) { d.kind = S.draft.kind || d.kind; d.time = S.draft.time || d.time; }
@@ -606,8 +606,9 @@ function centerFmt_(v) {
 }
 
 /** ค่าเริ่มต้นช่องวันที่ของดาว = งวดถัดไปของหวยชนิดนี้ (เดิม = วันนี้ → ดาวลาว 19 ต.ค. ที่ส่งตอนเช้า 18 ไปลงวันอาทิตย์) */
-function defaultChartDate_() {
-  return scNextDraw_(S.kind);
+function defaultChartDate_(kind) {
+  kind = kind || S.kind;
+  return scIsDraw_(kind, todayIso()) ? todayIso() : scNextDraw_(kind);
 }
 
 function bindUpload_() {
@@ -656,7 +657,7 @@ function bindUpload_() {
   /* แก้เวลาเอง = ชนิดเปลี่ยนตาม (กล่องชนิดล็อกไว้ ห้ามเลือกเอง) */
   $('f_time').onchange = function () {
     syncFields_(); S.draft.timeSrc = ''; S.draft.timeBad = S.draft.timeBad === '?' ? '?' : '';
-    if (!S.draft.editOf && !scIsDraw_(S.draft.kind, S.draft.date)) {
+    if (!S.draft.editOf && S.draft.kind !== 'thai' && !scIsDraw_(S.draft.kind, S.draft.date)) {
       S.draft.date = scNextDraw_(S.draft.kind);
       S.draft.lunar = scLunarText_(scLunarGuess_(S.draft.date));
     }
@@ -666,7 +667,7 @@ function bindUpload_() {
     var old = S.draft.kind; syncFields_();
     if (!S.draft.time || S.draft.time === ST_TIME[old]) S.draft.time = ST_TIME[S.draft.kind];
     /* เปลี่ยนชนิดแล้ววันเดิมไม่ใช่วันออกของชนิดใหม่ → ไปงวดถัดไปของชนิดนั้น (ไม่ทำกับดวงที่กดแก้มา) */
-    if (!S.draft.editOf && !scIsDraw_(S.draft.kind, S.draft.date)) {
+    if (!S.draft.editOf && S.draft.kind !== 'thai' && !scIsDraw_(S.draft.kind, S.draft.date)) {
       S.draft.date = scNextDraw_(S.draft.kind);
       S.draft.lunar = scLunarText_(scLunarGuess_(S.draft.date));
     }

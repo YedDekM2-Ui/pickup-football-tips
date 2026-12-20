@@ -86,8 +86,20 @@ function lotDrawListDel_(propKey, kind, iso) {
 /* ============================================================
  * วันนี้เป็นวันงวดไหม
  * ============================================================ */
+function lotMovedDay_(kind, iso) {
+  if (kind === 'thai') {
+    if (iso === '2026-12-16' || iso === '2026-12-30' || iso === '2027-01-01') return false;
+    if (iso === '2026-12-17' || iso === '2027-01-02') return true;
+  } else {
+    if (iso === '2026-12-02') return false;
+    if (iso === '2026-12-03') return true;
+  }
+  return null;
+}
 function isThaiDrawDay_(iso) {
   if (lotDrawList_(LOT_DUE.PROP_SKIP, 'thai').indexOf(iso) >= 0) return false;
+  var moved = lotMovedDay_('thai', iso);
+  if (moved !== null) return moved;
   if (lotDrawList_(LOT_DUE.PROP_EXTRA, 'thai').indexOf(iso) >= 0) return true;
   var md = String(iso).slice(5);
   if (THAI_MOVED_ON.indexOf(md) >= 0) return true;
@@ -97,6 +109,8 @@ function isThaiDrawDay_(iso) {
 }
 function isLaoDrawDayISO_(iso) {
   if (lotDrawList_(LOT_DUE.PROP_SKIP, 'lao').indexOf(iso) >= 0) return false;
+  var moved = lotMovedDay_('lao', iso);
+  if (moved !== null) return moved;
   if (lotDrawList_(LOT_DUE.PROP_EXTRA, 'lao').indexOf(iso) >= 0) return true;
   return isLaoDrawDay_(lotISOToDate_(iso));         // จ.–ศ. (Lottery.gs)
 }
@@ -135,10 +149,19 @@ function lotDrawnYet_(kind) {
 function lotDueDraws_(kind, todayISO, backDays) {
   var back = backDays || (kind === 'thai' ? LOT_DUE.THAI_BACK_DAYS : LOT_DUE.LAO_BACK_DAYS);
   var have = lotRecordedISO_(kind);
+  var dates = {};
+  if (typeof stCharts_ === 'function') {
+    var charts = [];
+    try { charts = stCharts_(); } catch (err) { /* Keep scheduled reminders available. */ }
+    charts.forEach(function (c) {
+      if (c.kind === kind && ST_TIME_OK_[c.time] === kind) dates[c.date] = true;
+    });
+  }
   var out = [];
   for (var i = back; i >= 0; i--) {
     var iso = lotISOShift_(todayISO, -i);
-    if (!isLotDrawDay_(kind, iso)) continue;
+    if (!isLotDrawDay_(kind, iso) && !(dates[iso] && lotMovedDay_(kind, iso) !== false &&
+        lotDrawList_(LOT_DUE.PROP_SKIP, kind).indexOf(iso) < 0)) continue;
     if (have[iso]) continue;
     if (iso === todayISO && !lotDrawnYet_(kind)) continue;   // ผลยังไม่ออก อย่าเพิ่งถาม
     out.push(iso);

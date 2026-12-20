@@ -497,3 +497,12 @@ test('ดาวสัมพันธ์: เล็ง/กุม/จันทร�
   eq(le.hits, [{ date: '2026-11-02', res: '5678' }, { date: '2026-11-01', res: '1234' }]);
   ok(m.some((x) => x.key === 'จันทร์ตรีโกณอังคาร(3)' && x.hits.length === 0));
 });
+
+test('Moved chart dates and 15:35', () => {
+  const d = {date:'2026-12-17', kind:'lao'};
+  PT.applyTime_(d,{text:'15:35',ok:true});
+  eq([d.date,d.kind,PT.timeWarn_(d)],['2026-12-17','thai','']);
+  eq(C.scNextDraw_('thai',new Date('2026-12-16T02:00Z')),'2026-12-17');
+  eq(C.scNextDraw_('thai',new Date('2026-12-30T02:00Z')),'2027-01-02');
+  eq(C.scNextDraw_('lao',new Date('2026-12-02T02:00Z')),'2026-12-03');
+});
