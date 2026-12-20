@@ -587,15 +587,21 @@ function scNextDraw_(kind, now) {
   var bkk = new Date(t.getTime() + 7 * 3600000);
   var iso = bkk.toISOString().slice(0, 10), hm = bkk.getUTCHours() * 60 + bkk.getUTCMinutes();
   for (var i = 0; i < 40; i++) {
-    var d = scAddDays_(iso, i), wd = scWd_(d), day = +d.slice(8);
-    if (kind === 'lao') { if (wd >= 1 && wd <= 5 && (i > 0 || hm < 20 * 60 + 30)) return d; }
-    else if ((day === 1 || day === 16) && (i > 0 || hm < 16 * 60)) return d;
+    var d = scAddDays_(iso, i);
+    if (scIsDraw_(kind, d) && (i > 0 || hm < (kind === 'lao' ? 1230 : 960))) return d;
   }
   return iso;
 }
 
 /** วันออกของหวยชนิดนี้ไหม */
 function scIsDraw_(kind, iso) {
+  if (kind === 'thai') {
+    if (iso === '2026-12-16' || iso === '2026-12-30' || iso === '2027-01-01') return false;
+    if (iso === '2026-12-17' || iso === '2027-01-02') return true;
+  } else {
+    if (iso === '2026-12-02') return false;
+    if (iso === '2026-12-03') return true;
+  }
   var wd = scWd_(iso), day = +iso.slice(8);
   return kind === 'lao' ? (wd >= 1 && wd <= 5) : (day === 1 || day === 16);
 }
