@@ -2,7 +2,7 @@
 const {loadGas}=require('./gasEnv');
 const fixture='8707 0875 4196 5640 2909 3838 9223 3215 5683 0354 2972 1737 0705 4103 7823 1801 0179 5791 3947 8727 5341 9441 0071 0900 9836 2193 3546 7038 8098 4079'.split(' ').reverse().map(four=>({four}));
 function env(){
- const g=loadGas(['Config','LotCal','LotDue','LotCore','Tg','CCBCore','CCBTelegram'].map(n=>'gas/'+n+'.gs'));
+ const g=loadGas(['Config','LotCal','LotDue','LotCore','Tg','CCBCore','CCBProbability','CCBTelegram'].map(n=>'gas/'+n+'.gs'));
  const raw={thai:[[],['2026-11-16','x','3821','01','003821'],['2026-12-01','x','9007','01','009007'],['2026-12-17','x','5203','01','']],
  lao:[[],['2026-12-16','x','0123','123'],['2026-12-17','x','0012','012'],['2026-12-18','x','9007','007']]};
  Object.assign(g,{raw,THAI_LOT:{SHEET:'thai'},LAO:{SHEET:'lao'},stCharts_:()=>[],tgChat_:()=>'1',tgMark_:()=>{}, sent:[],tgApi_:(m,p)=>{if(m==='sendMessage')g.sent.push(p);return {ok:true};},lotTodayISO_:()=>'2026-12-20',ccbClosed_:()=>false,ccbHash_:s=>require('crypto').createHash('sha256').update(s).digest('hex'),tgSend_:(id,text)=>g.sent.push({text})});
@@ -82,4 +82,12 @@ test('Both B menus immediately show compressed picks, no-draw day and fixed butt
    g.click(g.sent.at(-1).reply_markup.inline_keyboard[0][0].callback_data);
    ok(g.sent.at(-1).text.includes(date));
  }
+});
+
+test('CCB rejects partial first prize text and keeps confirmed numeric leading zeros',()=>{
+ const g=env();
+ g.raw.thai[1][4]='3821';
+ eq(g.ccbRows_('thai').bad,['2026-11-16']);
+ g.raw.thai[1][4]=3821;
+ eq(g.ccbRows_('thai').rows[0].six,'003821');
 });

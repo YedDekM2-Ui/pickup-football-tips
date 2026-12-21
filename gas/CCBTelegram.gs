@@ -21,7 +21,8 @@ function ccbRows_(k){
     if(!r[0])return;
     var d=ccbDay_(lotIso_(r[0])), a=String(r[2]==null?'':r[2]).trim(), b=thai?String(r[4]==null?'':r[4]).trim():'';
     if(!a&&!b)return;
-    var six=b && /^\d{1,6}$/.test(b)?lotPad_(b,6):'';
+    // Only Sheets numeric cells may lose leading zeros. Short text is unconfirmed.
+    var six=/^\d{6}$/.test(b)?b:typeof r[4]==='number' && /^\d{1,5}$/.test(b)?lotPad_(b,6):'';
     var four=!thai && /^\d{6}$/.test(a)?a.slice(-4):
       /^\d{1,4}$/.test(a)&&(thai||r[3]!==''&&r[3]!=null||a.length===4)?lotPad_(a,4):'';
     if(!a&&six)four=six.slice(-4);
@@ -131,6 +132,7 @@ function ccbReport_(k,d,action,arg,data,valid,n,today){
       '\nความถี่ A B C D = '+z.freq.slice(0,4).join(' ')+' · กลุ่ม '+z.freq[10]+' · ท้าย 3/2 '+z.freq[11]+'/'+z.freq[12]+'\nไม่ซ้ำกลุ่มหรือท้าย 2';
     if(String(arg).length===6)body+='\n'+arg+(top.some(function(x){return x.six===arg;})?' อยู่ในสิบอันดับ':' ไม่พบคู่ตรงในสิบอันดับ');
   }
+  body+='\n'+ccbOddsText_(rows,n,list);
   if(first.hash!==fingerprint)body+='\nข้อมูลเปลี่ยน วัดผลจากชุดแรกเท่านั้น';
   return msg('ก่อนออก',body,n);
 }
