@@ -232,7 +232,12 @@ function lotbPairs_(posScore, base, pA, pB, k) {
  * @param n จำนวนงวดล่าสุดที่ต้องการวัด (0 = ทั้งหมดเท่าที่ warm-up พอ)
  * @return {rows:[{iso,base,hit}], avg, best, worst, acc, n}
  */
+function lotbShortlist_(pos, base, seq) {
+  return lotbUniqStr_([seq.slice(2)].concat(lotbPairs_(pos, base, 2, 3, 3))).slice(0, 3);
+}
+
 function lotbBacktest_(hist, n) {
+  var pairHits = 0, pairN = 0;
   var start = Math.max(LOTB.WARM, hist.length - (n || hist.length));
   var rows = [], sum = 0, best = -1, worst = 9;
   for (var i = start; i < hist.length; i++) {
@@ -241,14 +246,18 @@ function lotbBacktest_(hist, n) {
     base.forEach(function (d) { inBase[d] = 1; });
     var hit = 0;
     lotbDigits_(hist[i][1]).forEach(function (d) { if (inBase[d]) hit++; });
-    rows.push({ iso: hist[i][0], num: hist[i][1], base: base.join(''), hit: hit });
+    var pos = lotbPosScore_(hist.slice(0,i));
+    var picks = lotbShortlist_(pos, base, lotbSeq_(pos, base));
+    pairN += picks.length;
+    if (picks.indexOf(hist[i][1].slice(-2)) >= 0) pairHits++;
+    rows.push({ iso: hist[i][0], num: hist[i][1], base: base.join(''), hit: hit, picks:picks });
     sum += hit;
     if (hit > best) best = hit;
     if (hit < worst) worst = hit;
   }
   var cnt = rows.length;
   return {
-    rows: rows, n: cnt,
+    rows: rows, n: cnt, pairN:pairN, pairHits:pairHits,
     avg: cnt ? sum / cnt : 0,
     best: cnt ? best : 0,
     worst: cnt ? worst : 0,
@@ -319,11 +328,10 @@ function lotbReportText_(kind) {
   var seq = lotbSeq_(pos, base);
   var up3 = seq.slice(1), up2 = seq.slice(2), lo2 = seq.slice(0, 2);
   // ตัวหลัก (จากชุดเต็ม) ต้องอยู่หัวลิสต์เสมอ ไม่งั้นดูขัดกันเอง
-  var up2s = lotbUniqStr_([up2].concat(lotbPairs_(pos, base, 2, 3, 3))).slice(0, 3);
+  var up2s = lotbShortlist_(pos, base, seq);
   var lo2s = lotbUniqStr_([lo2].concat(lotbPairs_(pos, base, 0, 1, 3))).slice(0, 3);
 
   var bt = lotbBacktest_(hist, 60);                 // วัดความแม่น 60 งวดหลังสุด
-  var gr = lotbGrade_(bt.acc);
   var mx = order[0][1], mn = order[9][1], rng = (mx - mn) || 1;
 
   var L = [];
@@ -362,7 +370,8 @@ function lotbReportText_(kind) {
       lotbBar_((o[1] - mn) / rng) + ' ' + Math.round((o[1] - mn) / rng * 100) + '%');
   });
   L.push('═══════════════');
-  L.push('🎖️ Confidence : ' + (bt.acc * 100).toFixed(1) + '%  ·  Grade ' + gr.g + ' ' + gr.s);
+  L.push('สองบนตรงจำลอง ' + bt.pairHits + '/' + bt.n + ' งวด · สุ่มคาด ' + (bt.pairN/100).toFixed(2) + ' งวด');
+  L.push('สัดส่วนหลักในฐาน 6 เลข ' + (bt.acc * 100).toFixed(1) + '%');
   L.push('   (วัดจริง walk-forward ' + bt.n + ' งวดหลังสุด · ฐานสุ่มล้วน 60.0%)');
   return L.join('\n');
 }
@@ -384,7 +393,6 @@ function lotbHistoryText_(kind, n) {
   }
   var bt = lotbBacktest_(hist, want);
   var all = lotbBacktest_(hist, 0);            // ทั้งกอง ไว้เทียบว่า 10 งวดล่าสุดฟลุกไหม
-  var gr = lotbGrade_(bt.acc);
 
   var L = [];
   L.push('═══════════════');
@@ -398,7 +406,8 @@ function lotbHistoryText_(kind, n) {
   L.push('');
   L.push('Average Hit : ' + bt.avg.toFixed(1) + '/4');
   L.push('Best Hit : ' + bt.best + '/4  ·  Worst Hit : ' + bt.worst + '/4');
-  L.push('Accuracy : ' + (bt.acc * 100).toFixed(1) + '%   ← ฐานสุ่มล้วน 60.0%');
+  L.push('สัดส่วนหลักในฐาน 6 เลข ' + (bt.acc * 100).toFixed(1) + '% · สุ่ม 60.0%');
+  L.push('สองบนตรงจำลอง ' + bt.pairHits + '/' + bt.n + ' งวด · สุ่มคาด ' + (bt.pairN/100).toFixed(2) + ' งวด');
   L.push('');
   L.push('📐 ทั้งกอง ' + all.n + ' งวด : ' + all.avg.toFixed(3) + '/4 (' +
     (all.acc * 100).toFixed(1) + '%) · Grade ' + lotbGrade_(all.acc).g);

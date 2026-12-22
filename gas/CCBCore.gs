@@ -58,10 +58,14 @@ function ccbRank_(rows,thai,why) {
   var target=why||top[0].four;
   return {top:top,full:full,heads:m.heads.length,why:target,reason:reason||'ผ่าน',detail:m.score(pool[+target],true)};
 }
+function ccbFinal_(rank,thai){
+  var list=rank.top.slice(0,thai?6:3);
+  return thai&&rank.full?list.filter(function(x){return x.six;}):list;
+}
 function ccbWalk_(rows,n,thai) {
   var result={};
   for(var i=n;i<rows.length;i++){
-    var top=ccbRank_(rows.slice(i-n,i),thai).top.slice(0,thai?6:3);
+    var top=ccbFinal_(ccbRank_(rows.slice(i-n,i),thai),thai);
     (thai?[2,3,4,6]:[2,3,4]).forEach(function(d){
       var field=d===6?'six':'four', actual=rows[i][field];
       if(!actual)return;

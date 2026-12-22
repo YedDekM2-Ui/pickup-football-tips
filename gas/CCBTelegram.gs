@@ -71,7 +71,7 @@ function ccbRecord_(k,d,first){
   ps.setProperty(key,JSON.stringify(first));return first;
 }
 function ccbReport_(k,d,action,arg,data,valid,n,today){
-  var thai=k==='thai', rows=data.rows, last=rows[rows.length-1], count=thai?6:3;
+  var thai=k==='thai', rows=data.rows, last=rows[rows.length-1];
   var head=(thai?'หวยไทยB':'หวยลาวB')+' · '+ccbLabel_(d)+' · ';
   function msg(status,body,used){
     return head+status+'\n'+body+'\nใช้ '+(used||0)+'/'+rows.length+' งวด · ล่าสุด '+(last?ccbLabel_(last.d):'–')+
@@ -87,7 +87,7 @@ function ccbReport_(k,d,action,arg,data,valid,n,today){
   var fingerprint=ccbHash_(JSON.stringify([CCB_VERSION,k,d,n,rows]));
   if(action==='back'){
     if(rows.length<=n)return msg('จำลอง','ขาด '+(n+1-rows.length)+' งวด');
-    var walk=ccbCached_('walk:'+fingerprint,function(){return ccbWalk_(rows,n,thai);});
+    var walk=ccbCached_('walk2:'+fingerprint,function(){return ccbWalk_(rows,n,thai);});
     return msg('จำลองย้อนหลัง','ฝึกทีละ '+n+' งวด · เข้า/ทดสอบ · สุ่มเฉลี่ยต่องวด\n'+Object.keys(walk).map(function(d){
       var x=walk[d];return d+' ตัว '+x.hits+'/'+x.n+' · '+(x.k/x.n).toFixed(2)+'/10^'+d;
     }).join('\n')+'\nแยกระดับ ไม่บวกรวม · ไม่มีประวัติการแก้ไขย้อนหลัง'+(data.bad.length?'\nเว้นข้อมูลไม่ครบ '+data.bad.length+' งวด':''),rows.length);
@@ -110,8 +110,7 @@ function ccbReport_(k,d,action,arg,data,valid,n,today){
   if(bad.length)return msg('พักคัด','ตรวจงวด '+ccbLabel_(bad[0]));
   var why=action==='why'&&arg?String(arg).slice(-4):'';
   var rank=ccbCached_('rank:'+fingerprint+':'+why,function(){return ccbRank_(train,thai,why);});
-  var top=rank.top, final=top.slice(0,count);
-  if(thai&&rank.full)final=final.filter(function(x){return x.six;});
+  var top=rank.top, final=ccbFinal_(rank,thai);
   if(ccbClosed_(k,d))return msg('ปิดคัดแล้ว','รอผลยืนยัน');
   var first=ccbRecord_(k,d,{n:n,hash:fingerprint,nums:final.map(function(x){return x.six||x.four;})});
   if(!first)return msg('ปิดคัดแล้ว','รอผลยืนยัน');

@@ -140,8 +140,8 @@ function savePrediction_(kind, d, r) {
   // ⚠️ ทุกช่องต้องเป็นข้อความ ('08,13,04' ปลอดภัย แต่ลิสต์ตัวเดียวอย่าง '05' จะโดนกินเป็น 5)
   if (!f) { lotSetText_(sh, sh.getLastRow() + 1, 1, [row]); return 'new'; }
   if (String(f.values[LOTP_COL.RESULT - 1] || '')) return 'graded';  // เกรดแล้ว ห้ามทับ
-  lotSetText_(sh, f.row, 1, [row]);
-  return 'updated';
+  // The first selection and its timestamp are the evidence for this draw.
+  return 'existing';
 }
 
 /** อ่านชุดเลขที่เก็บไว้ของงวดนั้น → pred object (null ถ้าไม่มี) */
@@ -254,8 +254,28 @@ function lotWinCodes_(resultCell) {
 }
 
 /** โครงสถิติเปล่า (ใช้ทั้งตอนยังไม่มีชีต และเป็นจุดตั้งต้นของการนับ) */
+function lotUniqueChance_(wins, picks) {
+  var miss = 1;
+  for (var i = 0; i < picks; i++) miss *= Math.max(0, 100 - wins - i) / (100 - i);
+  return 1 - miss;
+}
+
+function lotExactPair_(kind, v, stat) {
+  var iso = lotIso_(v[0]), time = v[LOTP_COL.TS - 1];
+  if (time instanceof Date) time = Utilities.formatDate(time, 'Asia/Bangkok', 'yyyy-MM-dd HH:mm');
+  if (!/^\d{4}-\d\d-\d\d ([01]\d|2[0-3]):[0-5]\d$/.test(time) ||
+      time >= iso + (kind === 'thai' ? ' 15:30' : ' 20:30')) return;
+  var result = String(v[LOTP_COL.RESULT - 1]);
+  var match = (kind === 'thai' ? /^\d{4}\/(\d{2})$/ : /^\d{2}(\d{2})$/).exec(result);
+  var picks = new Set(lotpPredOfRow_(v).hot.filter(function(x){return /^\d{2}$/.test(x);}));
+  if (!match || !picks.size) return;
+  stat.n++;
+  stat.k += picks.size;
+  if (picks.has(match[1])) stat.hits++;
+}
+
 function lotStatsEmpty_() {
-  return { n: 0, drawWin: 0, drawExp: 0, hotHit: 0, hotTot: 0, hotExp: 0,
+  return { exact: {n:0, hits:0, k:0}, n: 0, drawWin: 0, drawExp: 0, hotHit: 0, hotTot: 0, hotExp: 0,
            avoidMiss: 0, avoidExp: 0, t: [0, 0, 0], tTot: [0, 0, 0], tExp: [0, 0, 0], per: [] };
 }
 
@@ -282,11 +302,14 @@ function lotStats_(kind, limit) {
   o.n = rows.length;
   rows.forEach(function (v) {
     var k = lotWinCodes_(v[LOTP_COL.RESULT - 1]) / 100;          // โอกาสสุ่มต่อ 1 เลข
-    var hotN = String(v[3] || '').split(',').filter(String).length;
-    var hit = Number(v[LOTP_COL.HITS - 1]) || 0;
+    lotExactPair_(kind, v, o.exact);
+    var picks = Array.from(new Set(lotpPredOfRow_(v).hot));
+    var hotN = picks.length;
+    var actual = String(v[LOTP_COL.RESULT - 1]).split('/');
+    var hit = picks.filter(function(p){return lotHit_(p,actual[0],actual[1]);}).length;
     o.hotTot += hotN; o.hotHit += hit; o.hotExp += hotN * k;
     if (hit > 0) o.drawWin++;
-    o.drawExp += 1 - Math.pow(1 - k, hotN);                      // โอกาสสุ่มแล้วเข้าอย่างน้อย 1 ตัว
+    o.drawExp += lotUniqueChance_(Math.round(k * 100), hotN);
     var avN = String(v[5] || '').split(',').filter(String).length;
     o.avoidMiss += Number(v[LOTP_COL.AVOID - 1]) || 0;
     o.avoidExp += avN * k;
@@ -325,7 +348,10 @@ function lotAccuracyText_(kind, limit) {
   var L = [];
   L.push('📊 ความแม่น ' + flag + ' — ' + o.n + ' งวดล่าสุด');
   L.push('━━━━━━━━━━━━━━');
-  L.push('⭐ เด่นสุดเข้าอย่างน้อย 1 ตัว : ' + o.drawWin + '/' + o.n + ' งวด (' + pct(o.drawWin, o.n) + ')');
+  var ex = o.exact;
+  L.push('เด่น 2 ตัว' + (kind === 'thai' ? 'ล่าง' : 'บน') + 'ตรงก่อนปิด ' +
+    (ex.n ? ex.hits + '/' + ex.n + ' งวด · สุ่มคาด ' + (ex.k / 100).toFixed(2) + ' งวด' : 'ยังไม่มีข้อมูลยืนยัน'));
+  L.push('รวมตรง ใน และกลับ (รวมจำลองย้อนหลัง) ' + o.drawWin + '/' + o.n + ' งวด (' + pct(o.drawWin, o.n) + ')');
   L.push('   สุ่มได้ ' + pct1(o.drawExp, o.n) + ' → ' + lotLift_(o.drawWin, o.drawExp));
   L.push('   รายตัว ' + o.hotHit + '/' + o.hotTot + ' (' + pct(o.hotHit, o.hotTot) + ')' +
     ' · สุ่ม ' + pct1(o.hotExp, o.hotTot) + ' → ' + lotLift_(o.hotHit, o.hotExp));
@@ -368,7 +394,7 @@ function lotTrackLine_(kind) {
     var rank = [0, 1, 2].map(function (j) {
       return { j: j, r: o.tExp[j] ? o.t[j] / o.tExp[j] : 0 };
     }).sort(function (a, b) { return b.r - a.r; });
-    return '━━━━━━━━━━━━━━\n📈 สถิติจริง ' + o.n + ' งวดหลัง: เด่นเข้า ' +
+    return '━━━━━━━━━━━━━━\n📈 รวมตรง ใน และกลับ ' + o.n + ' งวด (รวมจำลอง) ' +
       Math.round(o.drawWin * 100 / o.n) + '% ของงวด (' + lotLift_(o.drawWin, o.drawExp) + ')\n' +
       '   ตำรานำ: ' + rank.map(function (x) {
         return nm[x.j] + ' ' + (Math.round(x.r * 100) / 100) + 'x';

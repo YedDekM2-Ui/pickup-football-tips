@@ -10,6 +10,14 @@ const { loadGas } = require('./gasEnv');
 const charts = TRUTH.map((t) => ({ date: t.date, rasi: t.rasi, lagna: t.lagna, center: t.center.join('/'),
   lunar: t.lunar, moved: t.moved, special: t.special }));
 const lao = C.scResultMap_('lao', RES.lao);
+test('Star evidence uses Bangkok cutoff, excludes missing times and duplicate revisions',()=>{
+ const c=charts[0], saved=s=>({...c,saved:c.date+'T'+s+'+07:00'})
+ const before=saved('20:29:59'), after=saved('20:30:00')
+ eq(C.scBeforeClose_('lao',[before,after,c]),[before])
+ eq(C.scBeforeClose_('thai',[saved('15:29:59'),saved('15:30:00')]).length,1)
+ eq(C.scBeforeClose_('lao',[before,before]).length,1)
+ eq(C.scBeforeClose_('lao',[{...c,saved:c.date+'T08:00:00'}]).length,0)
+})
 const thai = C.scResultMap_('thai', RES.thai);
 
 test('วันในสัปดาห์ + นักษัตรประจำวัน (1 ม.ค. 2000 = วันมะเมีย)', () => {
