@@ -520,6 +520,17 @@ function scDoubleRate_(kind, results, iso) {
 }
 
 /** วัดย้อนหลังแบบไม่โกง: ทายดวงวันไหน ใช้น้ำหนักจากดวงก่อนวันนั้นเท่านั้น */
+function scBeforeClose_(kind, charts) {
+  var byDay = Object.create(null);
+  (charts || []).forEach(function(c) {
+    if (!scFits_(c, kind) || !/(Z|[+-]\d\d:\d\d)$/.test(c.saved || '')) return;
+    var at = Date.parse(c.saved);
+    var close = Date.parse(c.date + (kind === 'thai' ? 'T15:30' : 'T20:30') + ':00+07:00');
+    if (at < close && (!byDay[c.date] || at < Date.parse(byDay[c.date].saved))) byDay[c.date] = c;
+  });
+  return Object.keys(byDay).sort().map(function(d){return byDay[d];});
+}
+
 function scBacktest_(kind, charts, results) {
   var npos = SC_KIND[kind].pos.length, rows = [], top1 = 0, top3 = 0, cnt = 0;
   var seq = scWeightsSeq_(kind, charts, results);
@@ -841,7 +852,7 @@ if (typeof module !== 'undefined') {
   module.exports = { SC_STAT: SC_STAT, scStatParse_: scStatParse_, scStatRel_: scStatRel_, scStatPairs_: scStatPairs_, SC_KIND: SC_KIND, SC_PL: SC_PL, SC_RASI: SC_RASI, SC_METHODS: SC_METHODS,
     scWd_: scWd_, scDayBranch_: scDayBranch_, scLunarGuess_: scLunarGuess_, scLunarParse_: scLunarParse_,
     scDayStar_: scDayStar_, scKalakini_: scKalakini_, scResultMap_: scResultMap_, scMethods_: scMethods_,
-    scWeights_: scWeights_, scWeightsSeq_: scWeightsSeq_, scLunarFor_: scLunarFor_, scPredict_: scPredict_, scBacktest_: scBacktest_, scStats_: scStats_,
+    scBeforeClose_: scBeforeClose_, scWeights_: scWeights_, scWeightsSeq_: scWeightsSeq_, scLunarFor_: scLunarFor_, scPredict_: scPredict_, scBacktest_: scBacktest_, scStats_: scStats_,
     scNextDraw_: scNextDraw_, scPickChart_: scPickChart_, scFits_: scFits_, scIsDraw_: scIsDraw_, scLastDraw_: scLastDraw_, scMissingDraws_: scMissingDraws_, scAddDays_: scAddDays_, scDead_: scDead_, scCtx_: scCtx_, scLunarText_: scLunarText_,
     scFeat_: scFeat_, scSim_: scSim_, scPrevChart_: scPrevChart_, scChanges_: scChanges_, scAlerts_: scAlerts_, scAlertText_: scAlertText_,
     scRelLabel_: scRelLabel_, scRelMatches_: scRelMatches_, scDoy_: scDoy_, scLagnaOf_: scLagnaOf_, scLagnaBook_: scLagnaBook_ };

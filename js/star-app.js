@@ -753,8 +753,24 @@ function viewStats_() {
   try { h.push(lagnaCard_(kind, res)); } catch (e) { /* การ์ดนี้พังห้ามลากหน้าสถิติพัง */ }
 
   /* วัดสูตรกับของจริง */
+  var early = scBacktest_(kind, scBeforeClose_(kind, charts_()), res);
   var bt = scBacktest_(kind, charts_(), res);
-  h.push('<div class="card"><h3>วัดสูตรกับของจริง<span class="sub">ดวงวันไหน ใช้น้ำหนักจากก่อนวันนั้นเท่านั้น</span></h3>');
+  h.push('<div class="card"><h3>ผังที่บันทึกก่อนปิด<span class="sub">ก่อน ' +
+    (kind === 'thai' ? '15:30' : '20:30') + ' น. · จำลองจากผังแรกของแต่ละงวด</span></h3>');
+  if (early.rows.length) {
+    var pairs = K.sets.filter(function(s){return s[1].length === 2;});
+    h.push('<table class="tbl"><tr><th>ชุดเลข</th><th>ตรง / งวด</th><th>สุ่มคาด</th></tr>' +
+      pairs.map(function(s){
+        var hits = 0, expected = 0;
+        early.rows.forEach(function(r){
+          var pick = r.pr.sets.find(function(x){return x.name === s[0];});
+          if (r.sets.some(function(x){return x.name === s[0] && x.hit;})) hits++;
+          expected += new Set(pick.list).size / 100;
+        });
+        return '<tr><td>' + esc(s[0]) + '</td><td>' + hits + ' / ' + early.rows.length + '</td><td>' + expected.toFixed(2) + ' งวด</td></tr>';
+      }).join('') + '</table>');
+  } else h.push('<div class="muted">ยังไม่มีผังที่ยืนยันเวลาบันทึกก่อนปิดพร้อมผลรางวัล</div>');
+  h.push('</div><div class="card"><h3>จำลองย้อนหลังทุกผัง<span class="sub">รวมผังที่เพิ่มหลังออกผล · ใช้น้ำหนักจากงวดก่อนหน้า</span></h3>');
   if (!bt.rows.length) {
     h.push('<div class="muted">ยังไม่มีดวงวันที่' + esc(K.name) + 'ออก — ' + (kind === 'thai' ? 'ส่งรูปดวงวันที่ 1 และ 16 ด้วย จะเริ่มวัดได้' : 'ส่งรูปวันออกแล้วลงผล จะเริ่มวัดได้') + '</div></div>');
     return h.join('');
