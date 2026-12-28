@@ -291,6 +291,7 @@ function viewPredict_() {
          '</div>');
 
   /* ดาวของหวยอีกชนิด (เช่นยังไม่ส่งดาวลาว 1 ธ.ค. แต่มีดาวไทย) ต้องเทียบกับสมุดของชนิดนั้น เวลาคนละเวลา ลัคนาคนละที่ */
+  h.push(v2Card(chart,pr,res,iso));
   var ak = chart.kind || kind;
   try { h.push(alertCard_(ak, scAlerts_(ak, chart, iso, charts, results_(ak), pr))); } catch (e) { /* การ์ดเตือนพังห้ามลากหน้าทำนายพัง */ }
   try { h.push(relCard_(ak, scRelMatches_(ak, chart, charts, results_(ak)), chart)); } catch (e) { /* เหมือนกัน */ }
@@ -414,9 +415,10 @@ function viewUpload_() {
   var d = S.draft, h = [];
   h.push('<div class="card"><h3>ส่งรูปดวงวันนี้</h3>' +
     '<label class="drop"><input type="file" accept="image/*" id="pic"><b>เลือกรูปจากอัลบั้ม</b>' +
-    '<span class="muted">รูปหน้าจอ "ปฏิทินโหร 100 ปี รายวัน" · อ่านในเครื่อง ไม่ส่งรูปออก</span></label>' +
+    '<span class="muted">เลือกรูปตารางองศาดาวรูปเดียว หรือรูปวงดวงแบบเดิม · อ่านในเครื่อง</span></label>' +
     '<div id="readmsg" class="muted" style="margin-top:8px"></div></div>');
   if (!d) return h.join('') + '<div class="foot">หรือ <a href="#" id="manual" style="color:var(--gold)">กรอกเองไม่ใช้รูป</a></div>';
+  if (d.fromTable) h.push('<div class="card">อ่านองศาได้ ' + d.known + '/11 แถว · ตรวจราศี วันที่ และเวลาให้ตรงกับรูปก่อนบันทึก ข้อมูลในหน้าอื่นเติมได้จากปุ่มใต้ดวง</div>');
   var loc = scLocOf_(d);
   var missing = PL_ORDER.filter(function (x) { return loc[x] === undefined; });
   var asks = (d.ask || []), open = asks.filter(function (q) { return !q.done; }).length;
@@ -461,12 +463,13 @@ function viewUpload_() {
       }).join('') + '</select></label>' +
     '<label class="fld">เลขกลางดวง (พิมพ์ 2724 ได้ 27/24)<input id="f_center" inputmode="numeric" maxlength="5" value="' + esc(d.center) + '"></label>' +
     '<label class="fld">จันทรคติ<input id="f_lunar" value="' + esc(d.lunar) + '"></label>' +
+    '</div>' + v2Tools() + v2Fields(d) + '<section data-pane="3">' +
     '<label class="fld">ดาวย้ายวันนี้<select id="f_moved"><option value="">ไม่มีดาวย้าย</option>' +
       PL_ORDER.map(function (x) { var v = SC_PL[x] + ' ย้าย'; return '<option' + (d.moved.indexOf(SC_PL[x]) === 0 ? ' selected' : '') + ' value="' + esc(v) + '">' + esc(SC_PL[x]) + ' ย้าย</option>'; }).join('') + '</select></label>' +
-    '</div>' +
+    '</section><section data-pane="2">' +
     statPicker_(d.special) +
-    '<label class="fld" style="margin-top:8px">สถานะดาว (กดเลขด้านบน หรือพิมพ์เองก็ได้)<input id="f_special" value="' + esc(d.special) + '"></label>' +
-    '<label class="fld" style="margin-top:8px">หมายเหตุ<input id="f_note" value="' + esc(d.note) + '"></label>' +
+    '<label class="fld" style="margin-top:8px">มาตรฐานดาว (กดเลขด้านบน หรือพิมพ์เองก็ได้)<input id="f_special" value="' + esc(d.special) + '"></label>' +
+    '</section><label class="fld" style="margin-top:8px">หมายเหตุ<input id="f_note" value="' + esc(d.note) + '"></label>' +
     '<button class="btn" id="save"' + (missing.length || open ? ' disabled' : '') + '>' + (open ? 'ตอบตัวเลขด้านบนให้ครบก่อน' : 'เก็บดาวนี้') + '</button>' +
     '<button class="btn ghost" id="cancel">ยกเลิก</button></div>');
   return h.join('');
@@ -536,6 +539,7 @@ function readPic_(file) {
     bmp.then(function (bm) {
       var srcs = [{ name: 'img', el: im, w: im.naturalWidth, h: im.naturalHeight }];
       if (bm) srcs.push({ name: 'bmp', el: bm, w: bm.width, h: bm.height });
+      if (srcs.some(v2ImportTable)) { URL.revokeObjectURL(url); return; }
       var out = readTries_(srcs);
       URL.revokeObjectURL(url);
       gotRead_(out.r, out.diag);
@@ -617,6 +621,7 @@ function bindUpload_() {
   var man = $('manual');
   if (man) man.onclick = function (e) { e.preventDefault(); S.draft = blankDraft_(defaultChartDate_()); render_(); };
   if (!S.draft) return;
+  v2ShowPanel(S.draft.panel || 0);
   var cen = $('f_center');
   if (cen) cen.oninput = function () { cen.value = centerFmt_(cen.value); };
   Array.prototype.forEach.call(document.querySelectorAll('button[data-st]'), function (el) {
@@ -684,6 +689,7 @@ function bindUpload_() {
 function syncFields_() {
   var d = S.draft; if (!d || !$('f_date')) return;
   d.date = $('f_date').value || d.date; d.center = $('f_center').value.trim();
+  d.v2Valid = v2Read(d);
   d.lunar = $('f_lunar').value.trim(); d.moved = $('f_moved').value;
   d.special = $('f_special').value.trim(); d.note = $('f_note').value.trim(); d.time = $('f_time').value || (d.timeSrc ? d.time : ''); d.kind = kindOfTime_(d.time) || d.kind;
 }
@@ -691,14 +697,21 @@ function syncFields_() {
 function saveDraft_() {
   syncFields_();
   var d = S.draft, b = $('save');
+  if (d.v2Valid === false) {
+    v2ShowPanel(0);
+    $('vdegrees').open = true;
+    $('vdegrees').querySelector('input:invalid').reportValidity();
+    return;
+  }
   var tw = timeWarn_(d);
   if (tw) { toast(tw); return; }   /* เวลาไม่ใช่ 15:35/20:25 = ไม่รับ (เจ้าของสั่ง 30 พ.ย. 69) */
   /* กันดวงทับกันเงียบ ๆ: วัน+ชนิดนี้มีดวงอยู่แล้ว และไม่ได้กดแก้ดวงนั้นมา = ถามก่อนเสมอ */
+  if (d.fromTable && !confirm('ตรวจข้อมูลจากตารางแล้ว ใช้วันที่ ' + thDate(d.date) + ' เวลา ' + d.time + ' น. ใช่ไหม?')) return;
   var old = charts_().filter(function (c) { return c.date === d.date && (c.kind || '') === d.kind; })[0];
   if (old && d.editOf !== d.date + '|' + d.kind &&
       !confirm(thDate(d.date) + ' มีดวง' + SC_KIND[d.kind].name + 'อยู่แล้ว (เวลา ' + chartTime_(old) + ') — เก็บอันนี้ทับของเดิมไหม? ถ้าเป็นดวงของวันอื่น กด "ยกเลิก" แล้วเปลี่ยน "วันที่ของดวง" ก่อน')) return;
   b.disabled = true; b.textContent = 'กำลังเก็บ…';
-  var chart = { date: d.date, kind: d.kind, time: d.time, rasi: d.rasi, lagna: d.lagna, center: d.center, lunar: d.lunar, moved: d.moved, special: d.special, note: d.note };
+  var chart = { date: d.date, kind: d.kind, time: d.time, rasi: d.rasi, lagna: d.lagna, center: d.center, lunar: d.lunar, moved: d.moved, special: d.special, degrees: d.degrees, extra: d.extra, note: d.note };
   starPost_('starsave', { chart: chart }).then(function (r) {
     if (r && r.ok) {
       toast(r['ทับของเดิม'] ? 'แก้ดวงวันที่ ' + thDate(chart.date) + ' แล้ว' : 'เก็บดวงวันที่ ' + thDate(chart.date) + ' แล้ว');
@@ -978,7 +991,7 @@ function bindLog_() {
       var c = charts_().filter(function (x) { return x.date === key[0] && (x.kind || '') === (key[1] || ''); })[0];
       if (!c) return;
       S.draft = { date: c.date, kind: c.kind || S.kind, time: chartTime_(c), rasi: c.rasi.map(function (x) { return x.slice(); }), lagna: c.lagna, center: c.center || '', lunar: c.lunar || '',
-                  moved: c.moved || '', special: c.special || '', note: c.note || '', read: null, editOf: c.date + '|' + (c.kind || '') };
+                  degrees: c.degrees || {}, extra: c.extra || '', moved: c.moved || '', special: c.special || '', note: c.note || '', read: null, editOf: c.date + '|' + (c.kind || '') };
       S.tab = 'upload'; render_();
     };
   });
@@ -1051,6 +1064,7 @@ function render_() {
   Array.prototype.forEach.call(document.querySelectorAll('[data-pos]'), function (el) {
     el.onclick = function () { var i = +el.getAttribute('data-pos'); S.sel = S.sel === i ? -1 : i; render_(); };
   });
+  v2Bind();
   var seg = $('segN');
   if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
     b.onclick = function () { S.statN = +b.getAttribute('data-n'); saveUi_(); render_(); };

@@ -17,10 +17,23 @@ var STAR = {
   SHEET: 'Star_Chart',
   /* ชนิด = lao / thai / '' — วันที่ 1, 16 มีทั้งไทย (ดวง 15:30) และลาว (ดวง 20:20) ลัคนาต่างกัน ต้องเก็บแยก
      แถวเก่าไม่มีคอลัมน์นี้ = '' (ใช้ได้ทั้ง 2 ชนิด) */
-  HEADERS: ['dateISO', 'ราศี', 'ลัคนา', 'กลางดวง', 'จันทรคติ', 'ดาวย้าย', 'สถานะ', 'หมายเหตุ', 'บันทึกเมื่อ', 'ชนิด', 'เวลา']
+  HEADERS: ['dateISO', 'ราศี', 'ลัคนา', 'กลางดวง', 'จันทรคติ', 'ดาวย้าย', 'สถานะ', 'หมายเหตุ', 'บันทึกเมื่อ', 'ชนิด', 'เวลา', 'องศาดาว', 'ตำแหน่งพิเศษ']
 };
 
 /** ตรวจ + ทำความสะอาดดวงที่หน้าเว็บส่งมา — ผิดรูป = โยน error ข้อความไทย */
+function stDegrees_(values) {
+  var out = {};
+  Object.keys(values || {}).forEach(function (d) {
+    var pair = values[d];
+    if (!/^[0-9L]$/.test(d) || !Array.isArray(pair) || pair.length !== 2 ||
+        !/^\d{1,2}(\.\d+)?$/.test(pair[0]) || +pair[0] >= 30 ||
+        !/^\d{0,2}$/.test(pair[1]) || +pair[1] >= 60 ||
+        (+pair[1] && +pair[0] % 1)) throw new Error('องศาหรือลิปดาไม่ถูกต้อง');
+    out[d] = [String(pair[0]), String(pair[1])];
+  });
+  return out;
+}
+
 function stClean_(c) {
   c = c || {};
   var iso = String(c.date || '').trim();
@@ -41,6 +54,7 @@ function stClean_(c) {
   if (!(lagna >= 0 && lagna <= 11)) lagna = -1;
   return {
     date: iso, rasi: rasi, lagna: lagna,
+    degrees: stDegrees_(c.degrees), extra: String(c.extra || '').trim().slice(0,600),
     center: String(c.center || '').replace(/[^0-9\/]/g, '').slice(0, 7),
     lunar: String(c.lunar || '').trim().slice(0, 40),
     moved: String(c.moved || '').trim().slice(0, 60),
@@ -64,7 +78,7 @@ function stKindOfTime_(t) {
 }
 
 function stRowOf_(c) {
-  return [c.date, JSON.stringify(c.rasi), String(c.lagna), c.center, c.lunar, c.moved, c.special, c.note, nowIso_(), c.kind, c.time];
+  return [c.date, JSON.stringify(c.rasi), String(c.lagna), c.center, c.lunar, c.moved, c.special, c.note, nowIso_(), c.kind, c.time, JSON.stringify(c.degrees || {}), c.extra || ''];
 }
 
 /** แถวชีต → ดวง (อ่านกลับให้ทนทุกแบบ วันที่อาจกลับมาเป็น Date) */
@@ -72,10 +86,12 @@ function stParse_(r) {
   var rasi = [];
   try { rasi = JSON.parse(String(r[1] || '[]')); } catch (e) { rasi = []; }
   if (!rasi || rasi.length !== 12) return null;
+  var degrees = {};
+  try { degrees = stDegrees_(JSON.parse(r[11] || '{}')); } catch (e) { /* legacy */ }
   return {
     date: lotIso_(r[0]), rasi: rasi, lagna: Number(r[2]), center: String(r[3] || ''),
     lunar: String(r[4] || ''), moved: String(r[5] || ''), special: String(r[6] || ''),
-    note: String(r[7] || ''), saved: String(r[8] || ''), kind: String(r[9] || ''), time: stHm_(r[10])
+    note: String(r[7] || ''), saved: String(r[8] || ''), kind: String(r[9] || ''), time: stHm_(r[10]), degrees: degrees, extra: String(r[12] || '')
   };
 }
 
@@ -122,6 +138,11 @@ function stSave_(chart) {
       return { ok: false, error: 'คุณอัพผิดฤกษ์ — ' + (c.time || 'ไม่มีเวลา') + ' รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว)' };
     }
     var row = at > 0 ? at : Math.max(2, sh.getLastRow() + 1);
+    if (at > 0) {
+      var prior = stParse_(v[at-1]);
+      if (prior && chart.degrees == null) c.degrees = prior.degrees;
+      if (prior && chart.extra == null) c.extra = prior.extra;
+    }
     lotSetText_(sh, row, 1, [stRowOf_(c)]);
     return { ok: true, date: c.date, ทับของเดิม: at > 0 };
   } finally { lock.releaseLock(); }

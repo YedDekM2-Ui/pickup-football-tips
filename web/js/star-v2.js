@@ -1,0 +1,169 @@
+// V2 uses the same prediction and result map as the position cards.
+function v2History(results, iso) {
+  return Object.keys(results).filter(d=>d<iso).sort().reverse().slice(0,2)
+    .map(date=>({date,value:results[date].join('')}));
+}
+function v2Degree(s) {
+  return /^\d{1,2}(\.\d+)?$/.test(s) && +s<30 ? +s : null;
+}
+function v2Rank(pos) {
+  const a=Array.from({length:10},(_,i)=>({d:String(i),s:0}));
+  pos.forEach(p=>p.rank.forEach(r=>a[+r.d].s+=r.s));
+  a.sort((x,y)=>y.s-x.s || x.d-y.d);
+  const low=a[9].s, range=a[0].s-low;
+  a.forEach(r=>r.score=range ? Math.round(100*(r.s-low)/range) : 50);
+  return a;
+}
+const v2Colors=['#56e5aa','#ff707d','#53dcff','#d69bff','#ffda68','#dde1ec'];
+const v2On=[true,true,true,true,true];
+
+function v2Wheel(m,values) {
+  const points={}, nodes=[], paths=[];
+  const grid=chartSvg_({rasi:[]}).replace('</svg>','').replace('#c9ccd6','#f2d899');
+  for(const cell of m.chart.rasi) {
+    const ds=cell.map(String).filter(d=>/^\d$/.test(d));
+    ds.forEach((d,i)=>{
+      const deg=values[d];
+      const offset=deg ? +deg[0]+Number(deg[1])/60 : (i+1)*30/(ds.length+1);
+      const angle=(-90-30*m.loc[d]+15-offset)*Math.PI/180;
+      let x,y;
+      for(let r=88;r>=16;r-=18) {
+        x=r*Math.cos(angle); y=r*Math.sin(angle);
+        if(Object.values(points).every(p=>Math.hypot(p.x-x,p.y-y)>17))break;
+      }
+      points[d]={x,y};
+      nodes.push(`<g transform="translate(${x} ${y})"><circle r="7.8" fill="#0b101e" stroke="#838ba1" stroke-width=".7"/>
+        <text y="4.3" text-anchor="middle" fill="white" font-size="12" font-weight="700">${d}</text></g>`);
+    });
+  }
+  function connect(a,b,k) {
+    const p=points[a], q=points[b];
+    if(!p||!q)return;
+    if(a===b){
+      const r=10+(k%3)*2;
+      paths.push(`<g data-layer="${k}" transform="translate(${p.x} ${p.y}) rotate(${Math.atan2(-p.y,-p.x)*180/Math.PI})" stroke="${v2Colors[k]}" stroke-width="1.4" fill="none">
+        <path d="M5 -5 C${2*r} -16 ${2*r} 16 5 5"/><path d="M10 4L6 5L8 9"/></g>`);
+      return;
+    }
+    const len=Math.hypot(q.x-p.x,q.y-p.y);
+    const bend=(k===2?-4:k===3?4:0)*(a<b?1:-1);
+    paths.push(`<g data-layer="${k}" transform="translate(${p.x} ${p.y}) rotate(${Math.atan2(q.y-p.y,q.x-p.x)*180/Math.PI})" opacity="${k<2 ? .52:.94}">
+      <path d="M0 0Q${len/2} ${bend*2} ${len} 0" fill="none" stroke="${v2Colors[k]}" stroke-width="${k<2 ? .8:2}" stroke-dasharray="${k===3?'5 3':k===1?'2 2':'none'}"/>
+      ${k>1?`<path d="M${len/2+3} ${bend}l-6 -3v6Z" fill="${v2Colors[k]}" stroke="#171727" stroke-width=".35"/>`:''}</g>`);
+  }
+  scStatRel_(m.chart,m.pr.dayStar).links.forEach(l=>connect(l.a,l.b,0));
+  SC_ENEMY.forEach(p=>connect(p[0],p[1],1));
+  const marks=[];
+  [m.history[0]?.value,m.history[1]?.value,m.pick].forEach((s,i)=>{
+    if(!s)return;
+    const digits=s.split('');
+    digits.slice(1).forEach((d,j)=>connect(digits[j],d,i+2));
+    if(i===2)return;
+    new Set(digits).forEach(d=>{
+      const p=points[d];
+      if(p)marks.push(`<g data-layer="${i+2}" transform="translate(${p.x} ${p.y})" fill="none" stroke="${v2Colors[i+2]}" stroke-width="1">${i?'<rect x="-10" y="-10" width="20" height="20" rx="3"/>':'<circle r="9"/>'}</g>`);
+    });
+  });
+  return grid+paths.join('')+nodes.join('')+marks.join('')+'</svg>';
+}
+function v2Card(chart,pr,res,iso) {
+  const rank=v2Rank(pr.pos), history=v2History(res,iso), loc=scLoc_(chart);
+  const values=chart.degrees||{};
+  const pick=pr.pos.map(p=>p.top[0].d).join('');
+  const m={chart,pr,loc,history,pick,values};
+  const group=i=>i<4?0:i<8?4:1;
+  const date=d=>d.slice(5).split('-').reverse().join('/');
+  return `<section id="sv2" class="card">
+    <header><strong>แกะดาว V2</strong><span>${date(chart.date)}/${String(+chart.date.slice(0,4)+543).slice(-2)} · ${esc(chartTime_(chart))} น.</span></header>
+    <div class="vgrid">${['ล่าสุด','ย้อนหลัง','ภาพซ้อน'].map((label,i)=>{
+      const h=history[i];
+      return `<div style="color:${v2Colors[i+2]}">${label} ${h?date(h.date):''}<b>${i===2?'<span id="vcount">5/5</span>':esc(h?.value||'—')}</b></div>`;
+    }).join('')}</div>
+    <div id="vwheel">${v2Wheel(m,values)}</div>
+    <div class="vgrid">${['เส้นดี','เส้นเสีย','ล่าสุด','ย้อนหลัง','คาดการณ์','ทั้งหมด'].map((s,i)=>`<button type="button" style="color:${v2Colors[i]}" data-switch="${i}">${s} ${['━','┄','→','⇢','→',''][i]}</button>`).join('')}</div>
+    <p>กำลังดาว /100</p>
+    <div class="vbars">${rank.map((r,i)=>`<div>${r.score}<i style="height:${Math.max(2,r.score*.72)}px;background:${v2Colors[group(i)]}"></i><b>${r.d}</b></div>`).join('')}</div>
+    <div class="vgrid">${['เด่น','กลาง','อ่อน'].map((s,i)=>`<div style="color:${v2Colors[group(i*4)]}">${s} ${rank.slice(i*4,i*4+4).map(r=>r.d).join(' ')}</div>`).join('')}</div>
+    <details><summary>ข้อมูลดาว · ${Object.keys(values).length}/11 องศา</summary>
+    ${Object.keys(values).map(d=>esc((d==='L'?'ลัคนา':SC_PL[d])+' '+values[d][0]+'° '+(values[d][1]||0)+'′')).join(' · ')}
+    <p>ตำแหน่งพิเศษ · ${esc(chart.extra||'—')}</p>มาตรฐานดาว · ${esc(chart.special||'—')}<p>ดาวย้าย · ${esc(chart.moved||'—')}</p>แก้ดวงเดิมที่แท็บกรอกผล</details>
+    <details><summary>วิธีอ่านภาพซ้อน</summary>ฟ้าและม่วงเชื่อมผลสองงวดก่อนตามลำดับหลัก สีทองเชื่อมเลขอันดับแรกแต่ละหลัก ${pick} สีเขียวคือคู่สัมพันธ์จากมาตรฐานดาว สีแดงคือคู่ศัตรู ช่องภาพซ้อนนับชั้นที่เปิดแม้ไม่มีเส้น คะแนนรวมทุกหลักปรับต่ำสุดเป็น 0 สูงสุดเป็น 100 ไม่ใช่โอกาสถูกรางวัล องศาใช้จัดตำแหน่งในภาพเท่านั้น</details>
+  </section>`;
+}
+function v2Fields(draft) {
+  const loc=scLoc_(draft), values=draft.degrees||{};
+  loc.L=draft.lagna;
+  return `<section data-pane="0"><details id="vdegrees" open><summary>องศาดาว · กรอกเฉพาะที่ทราบ</summary>
+    <small>ในราศี 0–29° และ 0–59′ หรือกรอกองศาทศนิยมช่องแรก</small>
+    ${["L",...PL_ORDER].map(d=>`<div data-digit="${d}">${d==="L"?"ลัคนา":d+" "+SC_PL[d]} · ${SC_RASI[loc[d]]||"—"}
+      <input aria-label="องศาดาว ${d}" type="number" inputmode="decimal" min="0" max="29.999999" step="any" value="${esc(values[d]?.[0]??'')}">°
+      <input aria-label="ลิปดาดาว ${d}" type="number" inputmode="numeric" min="0" max="59" value="${esc(values[d]?.[1]??'')}">′</div>`).join('')}
+      </details></section>
+    <section data-pane="1"><label class="fld">ตำแหน่งพิเศษ<input id="f_extra" maxlength="600" value="${esc(draft.extra)}"></label></section>`;
+}
+function v2Read(draft) {
+  const box=$('vdegrees');
+  draft.extra=$('f_extra').value.trim();
+  draft.degrees={};
+  let valid=true;
+  box.querySelectorAll('[data-digit]').forEach(row=>{
+    const [a,b]=row.querySelectorAll('input');
+    a.setCustomValidity('');b.setCustomValidity('');
+    if(!a.value&&!b.value&&a.validity.valid&&b.validity.valid)return;
+    if(!/^\d{0,2}$/.test(b.value))b.setCustomValidity("ลิปดา 0–59");
+    if(v2Degree(a.value)===null || (+b.value && !Number.isInteger(+a.value)))
+      a.setCustomValidity('ระบุองศา 0 ถึงก่อน 30 หากมีลิปดาให้ใส่องศาเป็นจำนวนเต็ม');
+    draft.degrees[row.dataset.digit]=[a.value,b.value];
+    if(!a.validity.valid||!b.validity.valid)valid=false;
+  });
+  return valid;
+}
+function v2Bind() {
+  const root=$('sv2');
+  if(!root)return;
+  const buttons=root.querySelectorAll('[data-switch]');
+  function update(){
+    const n=v2On.filter(Boolean).length;
+    $('vcount').textContent=n+'/5';
+    buttons.forEach((b,i)=>b.setAttribute('aria-pressed',i===5?(n===5?'true':n?'mixed':'false'):String(v2On[i])));
+    root.querySelectorAll('[data-layer]').forEach(g=>g.style.display=v2On[g.dataset.layer]?'':'none');
+  }
+  buttons.forEach((b,i)=>b.onclick=()=>{
+    if(i===5)v2On.fill(!v2On.every(Boolean));
+    else v2On[i]=!v2On[i];
+    update();
+  });
+  update();
+}
+
+function v2Tools(){
+  const star='<path d="M24 5l5 10 11 1-8 8 2 11-10-5-10 5 2-11-8-8 11-1Z"/>';
+  const icons=[
+    star+'<path d="M8 27C-1 33 9 40 23 40M40 27C49 33 40 38 33 39M19 36l5 4-5 4" fill="none" stroke="currentColor" stroke-width="3"/>',
+    '<path d="M12 29V17a12 12 0 0 1 24 0v12H12ZM8 31h32v5h-3v7h-5v-7H16v7h-5v-7H8Z"/><path d="M6 32V20m36 12V20" stroke="currentColor" stroke-width="4"/><circle cx="6" cy="20" r="4"/><circle cx="42" cy="20" r="4"/>',
+    '<path d="M5 15Q16 28 24 10Q32 28 43 15l-5 17H10Zm5 20h28v5H10Z"/><circle cx="5" cy="14" r="4"/><circle cx="24" cy="9" r="5"/><circle cx="43" cy="14" r="4"/>',
+    '<g transform="translate(-3 -1) scale(1.13)">'+star+'</g>'
+  ];
+  return '<div class="vtools">'+['องศาดาว','ตำแหน่งพิเศษ','มาตรฐานดาว','ดาวย้าย'].map((t,i)=>
+    `<button type="button" data-panel="${i}"><svg viewBox="0 0 48 48" aria-hidden="true" style="background:${['#b8e92e','#ff666e','#75c8f8','#ffdf39'][i]}">${icons[i]}</svg>${t}</button>`).join('')+'</div>';
+}
+function v2ShowPanel(n){
+  S.draft.panel=Number(n);
+  document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=Number(p.dataset.pane)!==S.draft.panel);
+  document.querySelectorAll('[data-panel]').forEach(b=>{
+    b.setAttribute('aria-pressed',String(Number(b.dataset.panel)===S.draft.panel));
+    b.onclick=()=>v2ShowPanel(b.dataset.panel);
+  });
+}
+function v2ImportTable(src){
+  if(src.w<300||src.h<src.w||src.h>src.w*4)return false;
+  const img=drawAt_(src.el,src.w,src.h,591/src.w).img;
+  const table=v2Table(img.data,img.height);
+  if(!table)return false;
+  if(S.draft&&!confirm('แทนที่ข้อมูลที่กำลังกรอกด้วยตารางองศาใหม่หรือไม่?'))return true;
+  const d=blankDraft_(defaultChartDate_());
+  Object.assign(d,table,{fromTable:true,panel:0});
+  S.draft=d;
+  render_();
+  return true;
+}

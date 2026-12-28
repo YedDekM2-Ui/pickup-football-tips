@@ -514,3 +514,10 @@ test('Moved chart dates and 15:35', () => {
   eq(C.scNextDraw_('thai',new Date('2026-12-30T02:00Z')),'2027-01-02');
   eq(C.scNextDraw_('lao',new Date('2026-12-02T02:00Z')),'2026-12-03');
 });
+
+test('V2 degrees, special positions and legacy rows',()=>{
+ const g=gas(), c={...charts[2],degrees:{0:['0','30'],2:['12.5',''],L:['24','15']},extra:'A'};
+ const row=g.stRowOf_(g.stClean_(c)), back=g.stParse_(row);
+ eq(back.degrees,c.degrees);eq(back.extra,'A');eq(g.stParse_(row.slice(0,11)).degrees,{});
+ for(const pair of [['30',''],['-1','0'],['12','60'],['2.5','3']])throws(()=>g.stClean_({...c,degrees:{1:pair}}));
+});

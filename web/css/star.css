@@ -252,3 +252,34 @@ tr.grp th.glo { color: var(--sky); border-bottom: 2px solid rgba(111,183,255,.45
 .chip.pick { min-width: 30px; text-align: center; cursor: pointer; font-size: 13px; padding: 4px 6px; }
 .chip.pick.on { background: var(--gold); border-color: var(--gold); color: #0a0d17; font-weight: 700; }
 .tbl tr.on td { background: rgba(230,192,99,.12); }
+
+#sv2 {background:#0c0e1c;padding:12px;overflow-wrap:anywhere}
+#sv2 header {display:flex;align-items:center;justify-content:space-between;font-size:12px;margin-bottom:10px}
+#sv2 strong,#sv2 p {color:#f5d88b}
+#sv2 strong {font-size:20px}
+.vgrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vgrid>* {border:1px solid currentColor;background:none;border-radius:9px;padding:6px 0;text-align:center;font:inherit;font-size:clamp(11px,3.2vw,15px)}
+.vgrid b {display:block;font-size:clamp(18px,5.6vw,30px);line-height:1.2}
+.vgrid button {min-height:44px;cursor:pointer}
+.vgrid button:before {content:'☑ '}
+.vgrid [aria-pressed=false] {opacity:.62}
+.vgrid [aria-pressed=false]:before {content:'☐ '}
+.vgrid [aria-pressed=mixed]:before {content:'⊟ '}
+#vwheel svg {width:100%;display:block;margin:6px auto}
+#sv2 p {margin:12px 0 4px;font-weight:700}
+.vbars {display:flex;align-items:end;text-align:center;font-size:12px;gap:4px;margin-bottom:8px}
+.vbars div {flex:1}
+.vbars i {display:block;border-radius:4px 4px 1px 1px;margin:3px 0}
+.vbars b {font-size:16px}
+#sv2 details,#vdegrees {margin-top:10px;color:#bec6da;font-size:13px}
+#sv2 summary,#vdegrees summary {cursor:pointer;color:#eacf87;line-height:44px;border-top:1px solid var(--line)}
+#vdegrees [data-digit] {display:grid;grid-template-columns:1fr 24% 10px 19% 8px;gap:3px;align-items:center;margin:6px 0}
+#vdegrees input {min-width:0;width:100%;background:#090d18;border:1px solid #485472;color:white;border-radius:6px;font-size:16px;padding:8px 2px;text-align:center}
+#vdegrees input:invalid {border-color:var(--red)}
+
+.vtools {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:14px -6px 6px}
+.vtools button {align-self:start;background:none;border:none;color:#c1c7da;font:inherit;font-size:clamp(10px,3vw,13px);line-height:1.5;padding:6px 0;cursor:pointer}
+.vtools svg {display:block;margin:0 auto 7px;width:44px;padding:5px;border-radius:50%;fill:#090a10;color:#090a10}
+.vtools [aria-pressed=true] {color:#ffe4a2}
+.vtools [aria-pressed=true] svg {outline:2px solid #fff0c3;outline-offset:2px}
+#vdegrees summary {margin-top:0}
