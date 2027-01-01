@@ -13,6 +13,13 @@ test('only previous fourteen results can match, even when charts are missing',()
  const make=i=>({...chartReplay(days[i]),extra:'ตรีโกณ · พฤษภ กันย์ มังกร'})
  eq(ctxReplay.v2Matches(make(18),[make(3),make(4)],resReplay).map(x=>x.date),[days[4]])
 })
+test('special positions use four names, never count absent or unclassified photos',()=>{
+ const c={spots:[[1,5,9],[2,5,8,11]]}
+ eq(ctxReplay.v2Special(c),['ตรีโกณ · พฤษภ กันย์ มังกร','จตุศดัย · เมถุน กันย์ ธนู มีน'])
+ for(const name of ['เสี้ยวจันทร์','ดอกพิกุล'])eq(ctxReplay.v2Special({spots:[[0,1]],extra:name+' · เมษ พฤษภ'}),[name+' · เมษ พฤษภ'])
+ for(const extra of ['', 'ไม่มี','—','จุดแดง · เมษ พฤษภ'])eq(ctxReplay.v2Special({extra}),[])
+ eq(ctxReplay.v2Special({spots:[[0,1]]}),[])
+})
 const datesReplay=ctxReplay
 test('archive covers at least -14 without treating missing charts as other draws',()=>{
  const list=datesReplay.v2Archive('lao','2026-12-19',[chartReplay(days[4],'thai')],resReplay)

@@ -86,7 +86,7 @@ function v2Card(chart,pr,res,iso) {
     <div class="vgrid">${['เด่น','กลาง','อ่อน'].map((s,i)=>`<div style="color:${v2Colors[group(i*4)]}">${s} ${rank.slice(i*4,i*4+4).map(r=>r.d).join(' ')}</div>`).join('')}</div>
     <details><summary>ข้อมูลดาว · ${Object.keys(values).length}/11 องศา</summary>
     ${Object.keys(values).map(d=>esc((d==='L'?'ลัคนา':SC_PL[d])+' '+values[d][0]+'° '+(values[d][1]||0)+'′')).join(' · ')}
-    <p>ตำแหน่งพิเศษ · ${esc(chart.extra||'—')}</p>มาตรฐานดาว · ${esc(chart.special||'—')}<p>ดาวย้าย · ${esc(chart.moved||'—')}</p>แก้ดวงเดิมที่แท็บกรอกผล</details>
+    <p>ตำแหน่งพิเศษ · ${esc(v2SpecialText(chart))}</p>มาตรฐานดาว · ${esc(chart.special||'—')}<p>ดาวย้าย · ${esc(chart.moved||'—')}</p>แก้ดวงเดิมที่แท็บกรอกผล</details>
     <details><summary>วิธีอ่านภาพซ้อน</summary>ฟ้าและม่วงเชื่อมผลสองงวดก่อนตามลำดับหลัก สีทองเชื่อมเลขอันดับแรกแต่ละหลัก ${pick} สีเขียวคือคู่สัมพันธ์จากมาตรฐานดาว สีแดงคือคู่ศัตรู ช่องภาพซ้อนนับชั้นที่เปิดแม้ไม่มีเส้น คะแนนรวมทุกหลักปรับต่ำสุดเป็น 0 สูงสุดเป็น 100 ไม่ใช่โอกาสถูกรางวัล องศาใช้จัดตำแหน่งในภาพเท่านั้น</details>
   </section>`;
 }
@@ -99,11 +99,12 @@ function v2Fields(draft) {
       <input aria-label="องศาดาว ${d}" type="number" inputmode="decimal" min="0" max="29.999999" step="any" value="${esc(values[d]?.[0]??'')}">°
       <input aria-label="ลิปดาดาว ${d}" type="number" inputmode="numeric" min="0" max="59" value="${esc(values[d]?.[1]??'')}">′</div>`).join('')}
       </details></section>
-    <section data-pane="1"><label class="fld">ตำแหน่งพิเศษ<input id="f_extra" maxlength="600" value="${esc(draft.extra)}"></label></section>`;
+    <section data-pane="1">${v2SpecialFields(draft)}</section>`;
 }
 function v2Read(draft) {
   const box=$('vdegrees');
-  draft.extra=$('f_extra').value.trim();
+  const picks=Array.from(document.querySelectorAll('[data-spot-type]'))
+  if(picks.length)draft.extra=picks.map((el,i)=>el.value+' · '+v2Signs(draft.spots[i])).join(' / ')
   draft.degrees={};
   let valid=true;
   box.querySelectorAll('[data-digit]').forEach(row=>{
@@ -187,9 +188,27 @@ function v2Attachments(d){
   return '<section class="card"><label class="drop"><input id="extraPic" type="file" accept="image/*" multiple><b>แนบรูปตำแหน่งพิเศษ</b><span class="muted">เฉพาะงวดที่มีจุดแดง · เลือกพร้อมกันได้ 6 รูป</span></label>'+
     '<div role="status" id="picStatus">'+esc(d.photoStatus||'')+'</div>'+v2Pictures(d.photos)+'</section>'
 }
-function v2SpotName(signs){
+const v2Types=['ตรีโกณ','จตุศดัย','เสี้ยวจันทร์','ดอกพิกุล']
+function v2Signs(signs){return signs.map(i=>SC_RASI[i]).join(' ')}
+function v2SpotName(signs,extra=''){
+  const suffix=' · '+v2Signs(signs)
+  const saved=v2Types.find(t=>String(extra).split(' / ').includes(t+suffix))
   const evenly=n=>signs.length===n&&signs.every((r,i)=>r===signs[0]+i*12/n)
-  return (evenly(3)?'ตรีโกณ':evenly(4)?'สี่มุม':'จุดแดง')+' · '+signs.map(i=>SC_RASI[i]).join(' ')
+  return (saved||(evenly(3)?'ตรีโกณ':evenly(4)?'จตุศดัย':'รอระบุ'))+suffix
+}
+function v2Special(c){
+  const labels=c.spots?.length?c.spots.map(a=>v2SpotName(a,c.extra)):String(c.extra||'').split(' / ')
+  return [...new Set(labels.filter(s=>v2Types.includes(s.split(' · ')[0])))]
+}
+function v2SpecialText(c){
+  return c.spots?.length?c.spots.map(a=>v2SpotName(a,c.extra)).join(' / '):c.extra||'ไม่มี'
+}
+function v2SpecialFields(d){
+  if(!d.spots?.length)return '<p>ตำแหน่งพิเศษ · '+esc(d.extra||'ไม่มี')+'</p>'
+  return d.spots.map((a,i)=>{
+    const type=v2SpotName(a,d.extra).split(' · ')[0]
+    return '<label class="fld">รูปที่ '+(i+1)+' · '+esc(v2Signs(a))+'<select data-spot-type>'+['รอระบุ',...v2Types].map(t=>'<option'+(t===type?' selected':'')+'>'+t+'</option>').join('')+'</select></label>'
+  }).join('')
 }
 function v2BindExtra(){
   const input=$('extraPic')
@@ -226,7 +245,7 @@ function v2BindExtra(){
 }
 function v2Matches(chart,charts,res){
   const loc=c=>({...scLoc_(c),L:c.lagna})
-  const parts=c=>c.spots?.length?c.spots.map(v2SpotName):String(c.extra||'').split(/\s*\/\s*|\n/).map(s=>s.trim()).filter(Boolean)
+  const parts=v2Special
   const windowDates=new Set(Object.keys(res).filter(d=>d<chart.date).sort().slice(-14))
   const base=loc(chart),labels=parts(chart),hits=[]
   const minutes=p=>Math.round(Number(p[0])*60+Number(p[1]||0))
@@ -247,7 +266,7 @@ function v2Compare(chart,charts,res,kind){
   const hits=v2Matches(chart,charts,res)
   const n=hits.filter(x=>x.special.length).length,m=hits.filter(x=>Object.keys(x.delta).length).length
   return '<details class="card fold"><summary>เทียบ 14 งวดย้อนหลัง · พบตรง '+hits.length+' งวด</summary>'+
-    (chart.spots||[]).map(a=>'<p>'+esc(v2SpotName(a))+'</p>').join('')+
+    '<p>ตำแหน่งพิเศษ · '+esc(v2SpecialText(chart))+'</p>'+
     '<p>เทียบกับ '+esc(thDate(chart.date))+' · ตำแหน่งตรง '+n+' งวด · องศาใกล้ '+m+' งวด</p>'+
     '<p class="muted">ดาวดวงเดียวกัน ราศีเดียวกัน ห่างไม่เกิน 1° (60′) · ใช้เฉพาะงวดก่อนที่มีผลและข้อมูลตรงกัน อาจมีผังที่บันทึกหลังออกรางวัล</p>'+
     (hits.length?hits.map(x=>'<p><b>'+esc(thDate(x.date))+' · '+esc(x.actual)+'</b><br>'+esc(x.special.concat(Object.entries(x.delta).map(([d,v])=>(d==='L'?'ลัคนา':SC_PL[d])+(v?' ห่าง '+v+'′':' ตรงองศาและลิปดา'))).join(' · '))+'</p>').join(''):'ยังไม่พบงวดที่เทียบตรงกัน')+'</details>'

@@ -33,6 +33,7 @@ server.listen(0,'127.0.0.1',async()=>{
  await check('document.querySelector("#storedPics img").naturalWidth>0')
  await b.eval("S.tab='upload';S.draft=blankDraft_('2026-10-10');render_()")
  await check('!!$("extraPic")')
+ await check('v2SpecialText(S.draft)==="ไม่มี"&&!document.querySelector("[data-spot-type]")')
  await check(`(()=>{const c=document.createElement('canvas');c.width=591;c.height=1280;const x=c.getContext('2d');x.fillStyle='white';for(const y of [660,740])x.fillRect(120,y,351,2);x.fillStyle='#d05050';for(const r of [1,5,9]){x.beginPath();x.arc(295-128*Math.sin(r*Math.PI/6),700-128*Math.cos(r*Math.PI/6),15,0,2*Math.PI);x.fill()}return v2Spots(x.getImageData(0,0,591,1280).data,1280).join(',')==='1,5,9'})()`)
  if(process.env.STAR_IMAGES){
    const pics=JSON.parse(process.env.STAR_IMAGES).map(f=>fs.readFileSync(f).toString('base64'))
@@ -41,6 +42,10 @@ server.listen(0,'127.0.0.1',async()=>{
    await sleep(500)
    await check('S.draft.known===11&&S.draft.rasi[7][0]==="6"&&S.draft.lagna===6')
    await check('S.draft.spots.map(x=>x.join(",")).join(";")==="1,5,9;2,5,8,11"')
+   await b.viewport(320,844,true)
+   await check('Array.from(document.querySelectorAll("[data-spot-type]")).map(x=>x.value).join(",")==="ตรีโกณ,จตุศดัย"')
+   await check('document.documentElement.scrollWidth<=innerWidth')
+   await check('(()=>{document.querySelector("[data-spot-type]").value="ดอกพิกุล";syncFields_();return v2Special(S.draft)[0].startsWith("ดอกพิกุล")})()')
    await check('Object.keys(S.draft.photos).length===3&&JSON.stringify(S.draft.photos).length<720000')
  }
  console.log(n+' passed')

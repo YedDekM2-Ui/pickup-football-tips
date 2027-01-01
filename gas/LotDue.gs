@@ -91,7 +91,7 @@ function lotMovedDay_(kind, iso) {
     if (iso === '2026-12-16' || iso === '2026-12-30' || iso === '2027-01-01') return false;
     if (iso === '2026-12-17' || iso === '2027-01-02') return true;
   } else {
-    if (iso === '2026-12-02') return false;
+    if (iso === '2026-12-02' || iso === '2027-01-01') return false;
     if (iso === '2026-12-03') return true;
   }
   return null;
@@ -147,6 +147,8 @@ function lotDrawnYet_(kind) {
 }
 
 function lotDueDraws_(kind, todayISO, backDays) {
+  // Pause Lao reminders over New Year, including follow-ups for earlier draws.
+  if (kind === 'lao' && todayISO >= '2027-01-01' && todayISO < '2027-01-04') return [];
   var back = backDays || (kind === 'thai' ? LOT_DUE.THAI_BACK_DAYS : LOT_DUE.LAO_BACK_DAYS);
   var have = lotRecordedISO_(kind);
   var dates = {};

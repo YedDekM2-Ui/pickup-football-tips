@@ -719,6 +719,7 @@ function saveDraft_() {
       !confirm(thDate(d.date) + ' มีดวง' + SC_KIND[d.kind].name + 'อยู่แล้ว (เวลา ' + chartTime_(old) + ') — เก็บอันนี้ทับของเดิมไหม? ถ้าเป็นดวงของวันอื่น กด "ยกเลิก" แล้วเปลี่ยน "วันที่ของดวง" ก่อน')) return;
   b.disabled = true; b.textContent = 'กำลังเก็บ…';
   var chart = { date: d.date, kind: d.kind, time: d.time, rasi: d.rasi, lagna: d.lagna, center: d.center, lunar: d.lunar, moved: d.moved, special: d.special, degrees: d.degrees, extra: d.extra, note: d.note };
+  if(!d.photos?.extra&&!d.editOf&&old)chart.extra=old.extra||''
   chart.spots=d.spots||old?.spots||[];
   starPost_('starsave', { chart: Object.assign({},chart,{photos:d.photos}) }).then(function (r) {
     if (r && r.ok) {
@@ -1000,7 +1001,7 @@ function bindLog_() {
       var c = charts_().filter(function (x) { return x.date === key[0] && (x.kind || '') === (key[1] || ''); })[0];
       if (!c) return;
       S.draft = { date: c.date, kind: c.kind || S.kind, time: chartTime_(c), rasi: c.rasi.map(function (x) { return x.slice(); }), lagna: c.lagna, center: c.center || '', lunar: c.lunar || '',
-                  degrees: c.degrees || {}, extra: c.extra || '', moved: c.moved || '', special: c.special || '', note: c.note || '', read: null, editOf: c.date + '|' + (c.kind || '') };
+                  degrees: c.degrees || {}, spots:c.spots||[], extra: c.extra || '', moved: c.moved || '', special: c.special || '', note: c.note || '', read: null, editOf: c.date + '|' + (c.kind || '') };
       S.tab = 'upload'; render_();
     };
   });

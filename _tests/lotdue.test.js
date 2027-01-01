@@ -3,6 +3,25 @@
 const { loadGas } = require('./gasEnv');
 
 /** โหลด LotDue พร้อมนาฬิกาปลอม และชีตปลอม (ส่ง hour = null คือ นาฬิกาพัง) */
+test('Lao New Year pause silences Telegram even with a saved chart and prior backlog',()=>{
+ const g=env(22),calls=[]
+ g.stCharts_=()=>[{kind:'lao',date:'2027-01-01',time:'20:25'}]
+ g.ST_TIME_OK_={'20:25':'lao'}
+ g.askLaoLottery_=()=>calls.push('lao')
+ for(const day of ['2027-01-01','2027-01-02','2027-01-03']){
+   g.lotTodayISO_=()=>day
+   g.lotAutoAsk_()
+   eq(g.lotAskNextDue_('lao'),'')
+ }
+ eq(calls,[])
+ eq(g.lotDueDraws_('lao','2027-01-04',3),['2027-01-04'])
+ eq(g.lotDateToISO_(g.nextLaoDrawDate_(new Date(2027,0,1,9))),'2027-01-04')
+})
+test('Kaedao points to January 4 for Lao and January 2 for Thai',()=>{
+ const c=require('../web/js/star-calc.js'),now=new Date('2027-01-01T02:00Z')
+ eq(c.scNextDraw_('lao',now),'2027-01-04')
+ eq(c.scNextDraw_('thai',now),'2027-01-02')
+})
 function env(hour, recorded) {
   const fmt = (d, tz, f) => {
     if (hour === null) throw new Error('นาฬิกาพัง');
