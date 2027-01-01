@@ -93,7 +93,7 @@ function v2Card(chart,pr,res,iso) {
 function v2Fields(draft) {
   const loc=scLoc_(draft), values=draft.degrees||{};
   loc.L=draft.lagna;
-  return `<section data-pane="0"><details id="vdegrees" open><summary>องศาดาว · กรอกเฉพาะที่ทราบ</summary>
+  return `<section data-pane="0"><details id="vdegrees" open><summary>องศาดาว · ตรวจผลจากรูป</summary>
     <small>ในราศี 0–29° และ 0–59′ หรือกรอกองศาทศนิยมช่องแรก</small>
     ${["L",...PL_ORDER].map(d=>`<div data-digit="${d}">${d==="L"?"ลัคนา":d+" "+SC_PL[d]} · ${SC_RASI[loc[d]]||"—"}
       <input aria-label="องศาดาว ${d}" type="number" inputmode="decimal" min="0" max="29.999999" step="any" value="${esc(values[d]?.[0]??'')}">°
@@ -162,10 +162,95 @@ function v2ImportTable(src){
   if(!table)return false;
   if(S.draft&&!confirm('แทนที่ข้อมูลที่กำลังกรอกด้วยตารางองศาใหม่หรือไม่?'))return true;
   const d=blankDraft_(defaultChartDate_());
-  Object.assign(d,table,{fromTable:true,panel:0});
+  Object.assign(d,table,{fromTable:true,panel:0,photos:{chart:v2Jpeg(src.el)}});
   S.draft=d;
   render_();
   return true;
+}
+function v2Jpeg(source,limit=185000){
+  const c=document.createElement('canvas'),w=source.naturalWidth||source.width,h=source.naturalHeight||source.height
+  for(const width of [1000,800,591,480,360]){
+    c.width=Math.min(w,width);c.height=Math.round(h*c.width/w)
+    c.getContext('2d').drawImage(source,0,0,c.width,c.height)
+    for(const q of [.88,.72,.55]){
+      const url=c.toDataURL('image/jpeg',q)
+      if(url.length<=limit)return url
+    }
+  }
+  throw Error('รูปใหญ่เกินไป กรุณาครอปรูป')
+}
+function v2Pictures(photos){
+  return Object.entries(photos||{}).filter(([k,v])=>/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(v)).map(([k,v])=>
+    '<details class="starPhoto"><summary>'+(k==='chart'?'รูปดวง / องศาดาว':'ตำแหน่งพิเศษ '+(k.slice(5)||1))+'</summary><img alt="รูปจากอัลบั้ม" src="'+v+'"></details>').join('')
+}
+function v2Attachments(d){
+  return '<section class="card"><label class="drop"><input id="extraPic" type="file" accept="image/*" multiple><b>แนบรูปตำแหน่งพิเศษ</b><span class="muted">เฉพาะงวดที่มีจุดแดง · เลือกพร้อมกันได้ 6 รูป</span></label>'+
+    '<div role="status" id="picStatus">'+esc(d.photoStatus||'')+'</div>'+v2Pictures(d.photos)+'</section>'
+}
+function v2SpotName(signs){
+  const evenly=n=>signs.length===n&&signs.every((r,i)=>r===signs[0]+i*12/n)
+  return (evenly(3)?'ตรีโกณ':evenly(4)?'สี่มุม':'จุดแดง')+' · '+signs.map(i=>SC_RASI[i]).join(' ')
+}
+function v2BindExtra(){
+  const input=$('extraPic')
+  input.onchange=async()=>{
+    const d=S.draft,files=Array.from(input.files)
+    if(!files.length||d.readingExtra)return
+    if(files.length>6)return toast('เลือกได้ครั้งละไม่เกิน 6 รูป')
+    syncFields_()
+    if((d.extra||d.photos?.extra||d.editOf)&&!confirm('ใช้รูปชุดนี้แทนตำแหน่งพิเศษเดิมของงวดนี้?'))return
+    d.readingExtra=true;input.disabled=true
+    $('picStatus').textContent='กำลังอ่านจุดแดง…'
+    const photos={},labels=[],spots=[]
+    try{
+      for(const file of files){
+        const im=new Image(),url=URL.createObjectURL(file)
+        try{
+          im.src=url;await im.decode()
+          const frame=drawAt_(im,im.naturalWidth,im.naturalHeight,591/im.naturalWidth).img
+          const marks=v2Spots(frame.data,frame.height)
+          if(!marks.length)throw Error('ไม่พบจุดแดงในรูปที่ '+(labels.length+1)+' กรุณาเลือกภาพเต็มหน้าตำแหน่งพิเศษ')
+          photos['extra'+(labels.length?labels.length+1:'')]=v2Jpeg(im,85000)
+          spots.push(marks)
+          labels.push(v2SpotName(marks))
+        }finally{URL.revokeObjectURL(url)}
+      }
+      if(S.draft!==d)return
+      syncFields_()
+      d.spots=spots
+      d.photos={...(d.photos?.chart?{chart:d.photos.chart}:{}),...photos}
+      d.extra=[...new Set(labels)].join(' / ');d.panel=1;d.photoStatus='อ่านแล้ว '+labels.length+' รูป · ตรวจให้ตรงงวดก่อนเก็บ'
+    }catch(e){d.photoStatus=e.message||'เปิดรูปไม่ได้'}
+    finally{d.readingExtra=false;if(S.draft===d)render_()}
+  }
+}
+function v2Matches(chart,charts,res){
+  const loc=c=>({...scLoc_(c),L:c.lagna})
+  const parts=c=>c.spots?.length?c.spots.map(v2SpotName):String(c.extra||'').split(/\s*\/\s*|\n/).map(s=>s.trim()).filter(Boolean)
+  const windowDates=new Set(Object.keys(res).filter(d=>d<chart.date).sort().slice(-14))
+  const base=loc(chart),labels=parts(chart),hits=[]
+  const minutes=p=>Math.round(Number(p[0])*60+Number(p[1]||0))
+  for(const c of charts){
+    if(!chart.kind||c.kind!==chart.kind||!windowDates.has(c.date))continue
+    const other=loc(c),delta={},special=parts(c).filter(s=>labels.includes(s))
+    for(const [d,p] of Object.entries(chart.degrees||{})){
+      if(!(base[d]>=0)||base[d]!==other[d]||!c.degrees?.[d])continue
+      const diff=Math.abs(minutes(p)-minutes(c.degrees[d]))
+      if(diff<=60)delta[d]=diff
+    }
+    if(special.length||Object.keys(delta).length)hits.push({date:c.date,actual:res[c.date].join(''),special,delta})
+  }
+  return hits.sort((a,b)=>b.date.localeCompare(a.date))
+}
+function v2Compare(chart,charts,res,kind){
+  if(chart.kind!==kind)return ''
+  const hits=v2Matches(chart,charts,res)
+  const n=hits.filter(x=>x.special.length).length,m=hits.filter(x=>Object.keys(x.delta).length).length
+  return '<details class="card fold"><summary>เทียบ 14 งวดย้อนหลัง · พบตรง '+hits.length+' งวด</summary>'+
+    (chart.spots||[]).map(a=>'<p>'+esc(v2SpotName(a))+'</p>').join('')+
+    '<p>เทียบกับ '+esc(thDate(chart.date))+' · ตำแหน่งตรง '+n+' งวด · องศาใกล้ '+m+' งวด</p>'+
+    '<p class="muted">ดาวดวงเดียวกัน ราศีเดียวกัน ห่างไม่เกิน 1° (60′) · ใช้เฉพาะงวดก่อนที่มีผลและข้อมูลตรงกัน อาจมีผังที่บันทึกหลังออกรางวัล</p>'+
+    (hits.length?hits.map(x=>'<p><b>'+esc(thDate(x.date))+' · '+esc(x.actual)+'</b><br>'+esc(x.special.concat(Object.entries(x.delta).map(([d,v])=>(d==='L'?'ลัคนา':SC_PL[d])+(v?' ห่าง '+v+'′':' ตรงองศาและลิปดา'))).join(' · '))+'</p>').join(''):'ยังไม่พบงวดที่เทียบตรงกัน')+'</details>'
 }
 function v2Prior(results,day){
   const out={}
@@ -180,18 +265,22 @@ function v2Archive(kind,target,charts,results){
   }))
 }
 const v2Offset={thai:0,lao:0}
+function v2OpenPhotos(chart){
+  return chart?.hasPhotos&&!ro_()?'<button type="button" id="pastPhoto" data-date="'+esc(chart.date)+'" data-kind="'+esc(chart.kind)+'">ดูรูปที่เก็บไว้</button><div id="storedPics" aria-live="polite"></div>':''
+}
 function v2Browse(kind,iso,charts,res){
   const list=v2Archive(kind,iso,charts,res)
   const end=Math.max(0,list.map((r,i)=>r.chart?i+1:0).reduce((a,b)=>Math.max(a,b),0))
   if(!end)return ''
   const n=Math.min(v2Offset[kind],end),row=list[n-1]
   const shortDate=d=>d.slice(5).split('-').reverse().join('/')+'/'+String(+d.slice(0,4)+543).slice(-2)
-  const opts=list.slice(0,end).map((r,i)=>'<option value="'+(i+1)+'" '+(n===i+1?'selected':'')+'>−'+(i+1)+' · '+esc(shortDate(r.date))+'</option>')
+  const opts=list.slice(0,end).map((r,i)=>'<option value="'+(i+1)+'" '+(n===i+1?'selected':'')+'>−'+(i+1)+' · '+esc(shortDate(r.date))+(!r.chart?' · ไม่มีผัง':r.chart.hasPhotos&&!ro_()?' · มีรูป':' · ผังดาว')+'</option>')
   let h='<section id="pastStars" class="card"><div class="pastHead"><strong>ผังดาวย้อนหลัง</strong><button data-past="0" '+(!n?'disabled':'')+'>งวดถัดไป</button></div>'+
     '<div class="pastControls"><button aria-label="งวดเก่ากว่า" data-past="'+(n+1)+'" '+(n>=end?'disabled':'')+'>‹</button><select aria-label="เลือกงวด" id="pastDate"><option value="0">งวดถัดไป</option>'+opts.join('')+'</select>'+
     '<button aria-label="งวดใหม่กว่า" data-past="'+(n-1)+'" '+(!n?'disabled':'')+'>›</button></div>'
   if(!row)return h+'</section>'
   if(!row.chart)return h+'<p>ผลจริง '+esc(row.actual)+' · ไม่มีผังตรงงวดนี้</p></section>'
+  h+=v2OpenPhotos(row.chart)
   const prior=v2Prior(res,row.date),past=charts.filter(c=>c.date<row.date)
   const w=scWeights_(kind,past,prior,row.date),pr=scPredict_(kind,row.chart,row.date,prior,w)
   const pick=pr.pos.map(p=>p.top[0].d).join('')
@@ -199,11 +288,23 @@ function v2Browse(kind,iso,charts,res){
     '<div class="muted">'+(row.before?'บันทึกผังก่อนปิดรับ':'ไม่พบหลักฐานว่าบันทึกผังก่อนปิดรับ')+' · คำนวณใหม่จากงวดก่อนหน้า ไม่ใช่คำทำนายที่เก็บไว้</div></section>'
   const trial=scTrialWeights_(kind,past,prior,row.date)
   const second=scPredict_(kind,row.chart,row.date,prior,trial).pos.map(p=>p.top[0].d).join('')
-  return h+v2Card(row.chart,pr,prior,row.date)+
+  return h+v2Card(row.chart,pr,prior,row.date)+v2Compare(row.chart,charts,res,kind)+
     '<details class="card fold"><summary>เทียบสูตรทดลอง</summary><p>สูตรเดิม '+pick+' · สูตรทดลอง '+second+' · ผลจริง '+esc(row.actual)+'</p>'+
     '<p class="muted">ใช้ผังก่อนปิดรับ '+trial.n+' งวดก่อนหน้านี้ ลดน้ำหนักวิธีที่มีตัวอย่างน้อย ยังไม่พบว่าแม่นกว่าสูตรเดิม</p></details>'
 }
 function v2BrowseBind(){
+  const btn=$('pastPhoto')
+  if(btn)btn.onclick=async()=>{
+    const box=$('storedPics')
+    btn.disabled=true
+    box.textContent='กำลังเปิดรูป…'
+    const r=await starPost_('starphotos',{date:btn.dataset.date,kind:btn.dataset.kind})
+    if(!btn.isConnected)return
+    btn.disabled=false
+    box.innerHTML=r.ok&&r.photos?v2Pictures(r.photos):''
+    if(!box.children.length)box.textContent='เปิดรูปไม่ได้ ลองอีกครั้งด้วยลิงก์เจ้าของ'
+    else btn.hidden=true
+  }
   const menu=$('pastDate')
   if(!menu)return
   function go(n){
