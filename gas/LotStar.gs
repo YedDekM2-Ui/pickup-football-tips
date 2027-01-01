@@ -89,6 +89,7 @@ function stParse_(r) {
   var degrees = {};
   try { degrees = stDegrees_(JSON.parse(r[11] || '{}')); } catch (e) { /* legacy */ }
   return {
+    hasPhotos: stMeta_(r[13]).count>0, spots:stMeta_(r[13]).spots,
     date: lotIso_(r[0]), rasi: rasi, lagna: Number(r[2]), center: String(r[3] || ''),
     lunar: String(r[4] || ''), moved: String(r[5] || ''), special: String(r[6] || ''),
     note: String(r[7] || ''), saved: String(r[8] || ''), kind: String(r[9] || ''), time: stHm_(r[10]), degrees: degrees, extra: String(r[12] || '')
@@ -102,10 +103,57 @@ function stHm_(v) {
   return m ? (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2] : '';
 }
 
+// A:M chart, N photo chunk count, O:AD owner-only JPEG data.
+function stIndex_(sh) {
+  return sh.getRange(1,1,Math.max(1,sh.getLastRow()),14).getValues();
+}
+function stMeta_(raw){
+  var parts=String(raw||'0').split('|');
+  return {count:Number(parts[0]),spots:parts[1]?JSON.parse(parts[1]):[]};
+}
+function stPhotos_(sh,row,count) {
+  if (!count) return {};
+  if (!Number.isInteger(+count)||+count<1||+count>16) throw Error('Invalid photo index');
+  return JSON.parse(sh.getRange(row,15,1,+count).getValues()[0].map(function(s){return s.slice(1)}).join(''));
+}
+function stAttach_(row,photos,priorCount,spots) {
+  spots=spots||[];
+  if(!Array.isArray(spots)||spots.length>6||spots.some(function(a){
+    return !Array.isArray(a)||!a.length||a.length>12||a.some(function(r){return !Number.isInteger(r)||r<0||r>11});
+  }))throw Error('Invalid positions');
+  Object.keys(photos).forEach(function(k){
+    var s=photos[k];
+    if (!/^(chart|extra[2-6]?)$/.test(k)||typeof s!=='string'||s.length>355000||
+      !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(s)) throw Error('Invalid photo');
+  });
+  var chunks=JSON.stringify(photos).match(/.{1,45000}/g);
+  if(chunks.length>16)throw Error('รูปใหญ่เกินไป กรุณาลดจำนวนรูป');
+  row.push(chunks.length+'|'+JSON.stringify(spots));
+  for(var i=0;i<Math.max(priorCount,chunks.length);i++)row.push(chunks[i]?'p'+chunks[i]:'');
+}
+function stPhotoRead_(body,attach) {
+  var lock=LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh=sheetIfExists_(STAR.SHEET);
+    if(!sh)return {ok:false};
+    var rows=stIndex_(sh), at=stFindRow_(rows,body.date,body.kind);
+    if(at<2||String(rows[at-1][9]||'')!==body.kind)return {ok:false};
+    var meta=stMeta_(rows[at-1][13]);
+    if(attach){
+      if(meta.count||!body.photos||!body.photos.chart)return {ok:false};
+      var cells=[];
+      stAttach_(cells,body.photos,0,body.spots);
+      lotSetText_(sh,at,14,[cells]);
+      return {ok:true};
+    }
+    return {ok:true,photos:stPhotos_(sh,at,meta.count)};
+  } finally {lock.releaseLock();}
+}
 function stCharts_() {
   var sh = sheetIfExists_(STAR.SHEET);
   if (!sh) return [];
-  var v = sh.getDataRange().getValues(), map = {};
+  var v = stIndex_(sh), map = {};
   for (var i = 1; i < v.length; i++) {
     var c = stParse_(v[i]);
     if (c && c.date) map[c.date + '|' + c.kind] = c;
@@ -132,7 +180,7 @@ function stSave_(chart) {
   lock.waitLock(20000);
   try {
     var sh = sheetEnsure_(STAR.SHEET, STAR.HEADERS);
-    var v = sh.getDataRange().getValues(), at = stFindRow_(v, c.date, c.kind);
+    var v = stIndex_(sh), at = stFindRow_(v, c.date, c.kind);
     /* รับแค่ 15:35 (ไทย) / 20:25 (ลาว) — เจ้าของสั่ง 30 พ.ย. 69 · ยกเว้นแก้ดวงเก่าที่คงเวลาเดิมไว้ */
     if (!ST_TIME_OK_[c.time] && !(at > 0 && stHm_(v[at - 1][10]) === c.time && c.time)) {
       return { ok: false, error: 'คุณอัพผิดฤกษ์ — ' + (c.time || 'ไม่มีเวลา') + ' รับแค่ 15:35 (หวยไทย) หรือ 20:25 (หวยลาว)' };
@@ -143,7 +191,16 @@ function stSave_(chart) {
       if (prior && chart.degrees == null) c.degrees = prior.degrees;
       if (prior && chart.extra == null) c.extra = prior.extra;
     }
-    lotSetText_(sh, row, 1, [stRowOf_(c)]);
+    var data=stRowOf_(c);
+    if(chart.photos && Object.keys(chart.photos).length){
+      var meta=stMeta_(at>0?v[at-1][13]:0), count=meta.count;
+      var photos=stPhotos_(sh,row,count);
+      if(chart.photos.chart)photos.chart=chart.photos.chart;
+      if(chart.photos.extra)Object.keys(photos).forEach(function(k){if(k!=='chart')delete photos[k]});
+      Object.keys(chart.photos).forEach(function(k){if(/^extra[2-6]?$/.test(k))photos[k]=chart.photos[k]});
+      stAttach_(data,photos,count,chart.photos.extra?chart.spots:meta.spots);
+    }
+    lotSetText_(sh, row, 1, [data]);
     return { ok: true, date: c.date, ทับของเดิม: at > 0 };
   } finally { lock.releaseLock(); }
 }
@@ -158,10 +215,15 @@ function stAlert_(text) {
 }
 
 function stDel_(iso, kind) {
+  var lock=LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return stDeleteLocked_(iso,kind); } finally {lock.releaseLock();}
+}
+function stDeleteLocked_(iso,kind) {
   iso = String(iso || '').trim(); kind = String(kind || '');
   var sh = sheetIfExists_(STAR.SHEET);
   if (!sh) return { ok: false, error: 'ยังไม่มีชีตดวง' };
-  var v = sh.getDataRange().getValues();
+  var v = stIndex_(sh);
   for (var i = v.length - 1; i >= 1; i--) {
     if (lotIso_(v[i][0]) === iso && String(v[i][9] || '') === kind) { sh.deleteRow(i + 1); return { ok: true, ลบ: iso }; }
   }
@@ -234,13 +296,14 @@ function stViewOnly_(q) {
 
 /** ทางของแกะดาวทั้งหมด — คืน null = ไม่ใช่ทางของแกะดาว ให้ไหลต่อไปด่านปกติ */
 function stRoute_(p, q, body) {
-  if (['star', 'starsave', 'stardel', 'starresult', 'staralert'].indexOf(p) < 0) return null;
+  if (['star', 'starsave', 'starphotos','starattach', 'stardel', 'starresult', 'staralert'].indexOf(p) < 0) return null;
   if (stViewOnly_(q)) {
     if (p !== 'star') return { ok: false, readOnly: true, error: 'ลิงก์นี้ดูได้อย่างเดียว' };
     var pv = stPayload_(); pv.readOnly = true; return pv;
   }
   if (!stKeyOk_(q)) return { ok: false, needKey: true, error: 'กุญแจไม่ถูก' };
   if (p === 'star') return stPayload_();
+  if (p === 'starphotos'||p==='starattach') return q.k && q.k===prop_('STAR_KEY') ? stPhotoRead_(body,p==='starattach') : {ok:false};
   if (p === 'starsave') return stSave_(body.chart);
   if (p === 'stardel') return stDel_(body.date, body.kind);
   if (p === 'staralert') return stAlert_(body.text);

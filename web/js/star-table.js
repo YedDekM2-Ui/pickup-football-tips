@@ -121,7 +121,35 @@ const V2_DIGITS={
     "11111110100000111000001110000001111011110111101100000011000000111111111001111000"
   ]
 };
+// On the special-position screen the central square has two long white
+// horizontal lines. Locate their midpoint, then read red discs on the ring.
+function v2Spots(data,height){
+  const lines=[]
+  for(let y=90;y<height-90;y++){
+    let n=0
+    for(let x=135;x<455;x+=4)if(data[(y*591+x)*4+1]>155)n++
+    if(n>=74)lines.push(y)
+  }
+  for(const top of lines){
+    const bottom=lines.find(y=>y-top>=78&&y-top<=84)
+    if(!bottom)continue
+    const cy=Math.round((top+bottom)/2),found=[]
+    if(cy<160||cy+160>=height)continue
+    for(let r=0;r<12;r++){
+      const x=Math.round(295-128*Math.sin(r*Math.PI/6)),y=Math.round(cy-128*Math.cos(r*Math.PI/6))
+      let count=0
+      for(let i=x-14;i<=x+14;i++)for(let j=y-14;j<=y+14;j++){
+        const p=(j*591+i)*4
+        if(data[p]>115&&data[p]-data[p+1]>44&&data[p]-data[p+2]>38)count++
+      }
+      if(count>290)found.push(r)
+    }
+    if(found.length)return found
+  }
+  return []
+}
 const V2_SIGNS={
+  "7":["011111011111000000101101011110001110101101011111011111101101000011010001101111000001011001101111011001011001111111001001010001110010001111010001110010001111010001010010000100010001"],
   "1": [
     "111111111110101111111111111110101101111101101111101101111101101111111101111101001110101101111101001110101101111101101111101101100100101001001001000000001000000000000000001000000000"
   ],

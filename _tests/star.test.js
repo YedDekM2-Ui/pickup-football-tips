@@ -465,7 +465,7 @@ test('หลังบ้านไม่รับเวลาอื่น: 15:45 
   const g = loadGas(['gas/LotStar.gs'], {
     lotIso_: (v) => String(v).slice(0, 10), nowIso_: () => '2026-11-30T22:00:00+07:00',
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    sheetEnsure_: () => ({ getDataRange: () => ({ getValues: () => rows }), getLastRow: () => rows.length }),
+    sheetEnsure_: () => ({ getRange: () => ({ getValues: () => rows }), getLastRow: () => rows.length }),
     lotSetText_: () => {}
   });
   const rasi = charts[9].rasi;
@@ -521,3 +521,31 @@ test('V2 degrees, special positions and legacy rows',()=>{
  eq(back.degrees,c.degrees);eq(back.extra,'A');eq(g.stParse_(row.slice(0,11)).degrees,{});
  for(const pair of [['30',''],['-1','0'],['12','60'],['2.5','3']])throws(()=>g.stClean_({...c,degrees:{1:pair}}));
 });
+
+test('private photos round trip by kind, survive edits and never enter public lists',()=>{
+ const g=gas(), rows=[[]],img='data:image/jpeg;base64,/9j/'+ 'A'.repeat(52000)
+ const sh={getLastRow:()=>rows.length,getRange:(r,c,h,w)=>({getValues:()=>rows.slice(r-1,r-1+h).map(a=>a.slice(c-1,c-1+w))})}
+ Object.assign(g,{sheetEnsure_:()=>sh,sheetIfExists_:()=>sh,LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},
+   prop_:k=>k==='STAR_VIEW_KEY'?'viewer':'owner',keyOk_:()=>false,
+   lotSetText_:(_,r,c,[a])=>{ok(a.every(x=>String(x).length<50000));const old=rows[r-1]||[];rows[r-1]=old.slice(0,c-1).concat(a,old.slice(c-1+a.length))}})
+ const chart={...charts[2],kind:'thai',time:'15:35',degrees:{L:['0','01']}}
+ const read=(k,kind)=>g.stRoute_('starphotos',{k},{date:chart.date,kind})
+ ok(g.stSave_({...chart,photos:{chart:img}}).ok)
+ eq(read('owner','thai').photos.chart,img)
+ ok(!read('viewer','thai').ok);ok(!read('bad','thai').ok);ok(!read('owner','lao').ok)
+ ok(g.stSave_({...chart,photos:{extra:img}}).ok)
+ ok(g.stSave_(chart).ok)
+ eq(read('owner','thai').photos,{chart:img,extra:img})
+ ok(g.stSave_({...chart,photos:{extra2:img}}).ok)
+ eq(read('owner','thai').photos.extra2,img)
+ ok(!JSON.stringify(g.stCharts_()).includes('base64'))
+ const before=rows[1].slice(0,13)
+ ok(!g.stRoute_('starattach',{k:'owner'},{date:chart.date,kind:'thai',photos:{chart:img}}).ok)
+ rows[1]=before.slice()
+ ok(g.stRoute_('starattach',{k:'owner'},{date:chart.date,kind:'thai',photos:{chart:img,extra:img},spots:[[1,5,9]]}).ok)
+ eq(rows[1].slice(0,13),before)
+ eq(g.stCharts_()[0].spots,[[1,5,9]])
+ ok(!g.stRoute_('starattach',{k:'viewer'},{date:chart.date,kind:'thai',photos:{chart:img}}).ok)
+ eq(g.stCharts_()[0].degrees,chart.degrees)
+ throws(()=>g.stSave_({...chart,photos:{chart:'data:text/html,bad'}}))
+})
