@@ -407,15 +407,34 @@ function timeWarn_(d) {
   return '';
 }
 
+function upcomingCharts_(kind, now) {
+  const first=scNextDraw_(kind,now), dates=[first];
+  for(let i=1;dates.length<3 && i<=90;i++){
+    const day=scAddDays_(first,i);
+    if(scIsDraw_(kind,day))dates.push(day);
+  }
+  return dates;
+}
+function uploadDates_(){
+  const dates=upcomingCharts_(S.kind);
+  if(!dates.includes(S.uploadDate))S.uploadDate=dates[0];
+  const selected=S.draft?S.draft.date:S.uploadDate;
+  return '<section class="card"><h3>เลือกงวดล่วงหน้า</h3><div class="upcoming">'+dates.map((date,i)=>{
+    const saved=charts_().some(c=>c.kind===S.kind&&c.date===date);
+    return '<button type="button" data-draw-date="'+date+'" aria-pressed="'+(selected===date)+'">'+
+      '<b>'+esc(thDate(date).split(' ').slice(1).join(' '))+'</b><small>'+(saved?'เก็บแล้ว':'งวดที่ '+(i+1))+'</small></button>';
+  }).join('')+'</div></section>';
+}
 function blankDraft_(iso) {
   var r = []; for (var i = 0; i < 12; i++) r.push([]);
   var lu = scLunarGuess_(iso);
-  return { date: iso, kind: S.kind, time: '', rasi: r, lagna: -1, center: '', lunar: scLunarText_(lu), moved: '', special: '', note: '', read: null, ask: [] };
+  return { date: iso, kind: S.kind, time: iso===S.uploadDate?ST_TIME[S.kind]:'', rasi: r, lagna: -1, center: '', lunar: scLunarText_(lu), moved: '', special: '', note: '', read: null, ask: [] };
 }
 
 function viewUpload_() {
   var d = S.draft, h = [];
-  h.push('<div class="card"><h3>ส่งรูปดวงวันนี้</h3>' +
+  if(!d?.editOf)h.push(uploadDates_());
+  h.push('<div class="card"><h3>ส่งรูปดวง '+esc(thDate(d?.date||S.uploadDate))+'</h3>' +
     '<label class="drop"><input type="file" accept="image/*" id="pic"><b>เลือกรูปจากอัลบั้ม</b>' +
     '<span class="muted">เลือกรูปตารางองศาเพื่ออ่านอัตโนมัติ หรือรูปวงดวง · เก็บรูปส่วนตัวเมื่อกดบันทึก</span></label>' +
     '<div id="readmsg" class="muted" style="margin-top:8px"></div></div>');
@@ -542,6 +561,7 @@ function readPic_(file) {
     bmp.then(function (bm) {
       var srcs = [{ name: 'img', el: im, w: im.naturalWidth, h: im.naturalHeight }];
       if (bm) srcs.push({ name: 'bmp', el: bm, w: bm.width, h: bm.height });
+      if(!msg.isConnected){URL.revokeObjectURL(url);return;}
       if (srcs.some(v2ImportTable)) { URL.revokeObjectURL(url); return; }
       var out = readTries_(srcs);
       URL.revokeObjectURL(url);
@@ -554,6 +574,9 @@ function readPic_(file) {
 }
 
 function gotRead_(r, diag) {
+  if(r.ok&&r.time?.ok&&kindOfTime_(r.time.text)!==S.kind){
+    toast('เวลาในรูปไม่ตรงกับหวยที่เลือก กรุณาตรวจชนิดหวยก่อนส่ง');return;
+  }
   var iso = (S.draft && S.draft.date) || defaultChartDate_(r.time && r.time.ok && kindOfTime_(r.time.text));
   var d = blankDraft_(iso), cv = r.cv;
   /* อ่านรูปใหม่ระหว่างแก้ฟอร์ม = เก็บชนิด/เวลาที่เลือกไว้ ไม่รีเซ็ต */
@@ -617,10 +640,17 @@ function centerFmt_(v) {
 /** ค่าเริ่มต้นช่องวันที่ของดาว = งวดถัดไปของหวยชนิดนี้ (เดิม = วันนี้ → ดาวลาว 19 ต.ค. ที่ส่งตอนเช้า 18 ไปลงวันอาทิตย์) */
 function defaultChartDate_(kind) {
   kind = kind || S.kind;
-  return scIsDraw_(kind, todayIso()) ? todayIso() : scNextDraw_(kind);
+  return kind===S.kind&&S.uploadDate ? S.uploadDate : scNextDraw_(kind);
 }
 
 function bindUpload_() {
+  document.querySelectorAll('[data-draw-date]').forEach(btn=>btn.onclick=()=>{
+    if(S.saving||S.draft?.readingExtra)return;
+    const date=btn.dataset.drawDate;
+    if(S.draft&&S.draft.date===date)return;
+    if(S.draft&&!confirm('เปลี่ยนงวดและทิ้งข้อมูลที่ยังไม่ได้เก็บหรือไม่?'))return;
+    S.draft=null; S.uploadDate=date; render_();
+  });
   var pic = $('pic');
   if (pic) pic.onchange = function () { if (pic.files && pic.files[0]) readPic_(pic.files[0]); };
   var man = $('manual');
@@ -667,6 +697,10 @@ function bindUpload_() {
   });
   /* แก้เวลาเอง = ชนิดเปลี่ยนตาม (กล่องชนิดล็อกไว้ ห้ามเลือกเอง) */
   $('f_time').onchange = function () {
+    if(!S.draft.editOf && this.value && kindOfTime_(this.value)!==S.kind){
+      this.value=S.draft.time||'';
+      toast('เลือกชนิดหวยด้านบนก่อนเปลี่ยนเวลา');return;
+    }
     syncFields_(); S.draft.timeSrc = ''; S.draft.timeBad = S.draft.timeBad === '?' ? '?' : '';
     if (!S.draft.editOf && S.draft.kind !== 'thai' && !scIsDraw_(S.draft.kind, S.draft.date)) {
       S.draft.date = scNextDraw_(S.draft.kind);
@@ -689,7 +723,7 @@ function bindUpload_() {
     var g = scLunarGuess_(S.draft.date); S.draft.lunar = scLunarText_(g); render_();
   };
   $('save').onclick = saveDraft_;
-  $('cancel').onclick = function () { S.draft = null; render_(); };
+  $('cancel').onclick = function () { if(!S.saving){S.draft = null; render_();} };
 }
 
 function syncFields_() {
@@ -717,18 +751,28 @@ function saveDraft_() {
   var old = charts_().filter(function (c) { return c.date === d.date && (c.kind || '') === d.kind; })[0];
   if (old && d.editOf !== d.date + '|' + d.kind &&
       !confirm(thDate(d.date) + ' มีดวง' + SC_KIND[d.kind].name + 'อยู่แล้ว (เวลา ' + chartTime_(old) + ') — เก็บอันนี้ทับของเดิมไหม? ถ้าเป็นดวงของวันอื่น กด "ยกเลิก" แล้วเปลี่ยน "วันที่ของดวง" ก่อน')) return;
+  if(S.saving)return;
+  S.saving=true;
   b.disabled = true; b.textContent = 'กำลังเก็บ…';
   var chart = { date: d.date, kind: d.kind, time: d.time, rasi: d.rasi, lagna: d.lagna, center: d.center, lunar: d.lunar, moved: d.moved, special: d.special, degrees: d.degrees, extra: d.extra, note: d.note };
   if(!d.photos?.extra&&!d.editOf&&old)chart.extra=old.extra||''
   chart.spots=d.spots||old?.spots||[];
   starPost_('starsave', { chart: Object.assign({},chart,{photos:d.photos}) }).then(function (r) {
+    S.saving=false;
     if (r && r.ok) {
       chart.hasPhotos=!!(d.photos||old&&old.hasPhotos);
       toast(r['ทับของเดิม'] ? 'แก้ดวงวันที่ ' + thDate(chart.date) + ' แล้ว' : 'เก็บดวงวันที่ ' + thDate(chart.date) + ' แล้ว');
       /* ใส่ในแคชทันที เปิดแท็บทำนายไม่ต้องรอโหลดใหม่ */
       if (S.data) { S.data.charts = charts_().filter(function (c) { return !(c.date === chart.date && (c.kind || '') === chart.kind) && !(c.date === chart.date && !c.kind); }).concat([chart]).sort(function (a, c) { return a.date < c.date ? -1 : 1; }); saveCache_(S.data); }
-      S.draft = null; S.tab = 'predict'; render_(); refresh_();
-      sendAlert_(chart);   /* เตือนงวดเข้าแชท (คิดจากแคชที่เพิ่งใส่ดาวนี้) */
+      const dates=upcomingCharts_(chart.kind);
+      const next=!d.editOf&&dates.includes(chart.date)&&dates.find(day=>day!==chart.date&&!charts_().some(c=>c.kind===chart.kind&&c.date===day));
+      if(S.draft===d){
+        S.draft=null; S.kind=chart.kind; S.uploadDate=next||null;
+        if(S.tab==='upload'){S.tab=next?'upload':'predict';window.scrollTo(0,0);}
+        render_();
+      }
+      refresh_();
+      if(chart.date<=dates[0])sendAlert_(chart);
     } else { b.disabled = false; b.textContent = 'เก็บดาวนี้'; toast((r && r.error) || 'เก็บดวงไม่สำเร็จ — ลองอีกครั้ง'); }
   });
 }
@@ -1002,7 +1046,7 @@ function bindLog_() {
       if (!c) return;
       S.draft = { date: c.date, kind: c.kind || S.kind, time: chartTime_(c), rasi: c.rasi.map(function (x) { return x.slice(); }), lagna: c.lagna, center: c.center || '', lunar: c.lunar || '',
                   degrees: c.degrees || {}, spots:c.spots||[], extra: c.extra || '', moved: c.moved || '', special: c.special || '', note: c.note || '', read: null, editOf: c.date + '|' + (c.kind || '') };
-      S.tab = 'upload'; render_();
+      S.kind=S.draft.kind; S.tab = 'upload'; render_();
     };
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-del]'), function (b) {
@@ -1094,7 +1138,12 @@ function boot_() {
     a.onclick = function () { S.tab = a.getAttribute('data-t'); S.sel = -1; render_(); window.scrollTo(0, 0); };
   });
   Array.prototype.forEach.call(document.querySelectorAll('#kind button'), function (b) {
-    b.onclick = function () { S.kind = b.getAttribute('data-k'); S.sel = -1; saveUi_(); render_(); };
+    b.onclick = function () {
+      const kind=b.getAttribute('data-k');
+      if(S.saving||S.draft?.readingExtra||S.kind===kind)return;
+      if(S.draft&&!confirm('เปลี่ยนชนิดหวยและทิ้งข้อมูลที่ยังไม่ได้เก็บหรือไม่?'))return;
+      S.draft=null; S.uploadDate=null; S.kind=kind; S.sel=-1; saveUi_(); render_();
+    };
   });
   /* #upload / #stats / #log = เปิดตรงแท็บนั้น (ทำปุ่มลัดบนหน้าโฮมได้) */
   var hs = (typeof location !== 'undefined' && location.hash || '').slice(1);
