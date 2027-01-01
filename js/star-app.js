@@ -280,6 +280,8 @@ function sendAlert_(chart) {
 function viewPredict_() {
   var kind = S.kind, K = SC_KIND[kind], iso = scNextDraw_(kind), charts = charts_();
   var chart = scPickChart_(charts, iso, kind);
+  var browse=v2Browse(kind,iso,charts,results_(kind));
+  if(browse&&v2Offset[kind])return browse;
   if (!chart) return '<div class="card hero"><div class="d">ยังไม่มีดวงให้คำนวณ</div><div class="muted">แคปหน้าปฏิทินโหรของวันนี้ แล้วส่งที่แท็บ "ส่งดาว"</div></div>';
   var res = results_(kind), w = scWeights_(kind, charts, res, iso);
   var pr = scPredict_(kind, chart, iso, res, w);
@@ -291,7 +293,7 @@ function viewPredict_() {
          '</div>');
 
   /* ดาวของหวยอีกชนิด (เช่นยังไม่ส่งดาวลาว 1 ธ.ค. แต่มีดาวไทย) ต้องเทียบกับสมุดของชนิดนั้น เวลาคนละเวลา ลัคนาคนละที่ */
-  h.push(v2Card(chart,pr,res,iso));
+  h.push(browse,v2Card(chart,pr,res,iso));
   var ak = chart.kind || kind;
   try { h.push(alertCard_(ak, scAlerts_(ak, chart, iso, charts, results_(ak), pr))); } catch (e) { /* การ์ดเตือนพังห้ามลากหน้าทำนายพัง */ }
   try { h.push(relCard_(ak, scRelMatches_(ak, chart, charts, results_(ak)), chart)); } catch (e) { /* เหมือนกัน */ }
@@ -1041,6 +1043,7 @@ function restoreInputs_(keep) {
 function render_() {
   /* แท็บส่งดาวเก็บสถานะใน S.draft อยู่แล้ว (restore ทับจะกลบค่าที่ฟอร์มคำนวณใหม่ เช่น จันทรคติตอนเปลี่ยนวัน) */
   var keep = (render_.tab === S.tab && render_.kind === S.kind && S.tab !== 'upload') ? keepInputs_() : {};
+  delete keep.pastDate;
   render_.tab = S.tab; render_.kind = S.kind;
   /* ดูอย่างเดียว: ไม่มีแท็บส่งดาว · แท็บกรอกผลกลายเป็น "ผล" */
   var navUp = document.querySelector('#nav a[data-t="upload"]'), navLog = document.querySelector('#nav a[data-t="log"]');
@@ -1065,6 +1068,7 @@ function render_() {
     el.onclick = function () { var i = +el.getAttribute('data-pos'); S.sel = S.sel === i ? -1 : i; render_(); };
   });
   v2Bind();
+  v2BrowseBind();
   var seg = $('segN');
   if (seg) Array.prototype.forEach.call(seg.querySelectorAll('button'), function (b) {
     b.onclick = function () { S.statN = +b.getAttribute('data-n'); saveUi_(); render_(); };

@@ -857,3 +857,12 @@ if (typeof module !== 'undefined') {
     scFeat_: scFeat_, scSim_: scSim_, scPrevChart_: scPrevChart_, scChanges_: scChanges_, scAlerts_: scAlerts_, scAlertText_: scAlertText_,
     scRelLabel_: scRelLabel_, scRelMatches_: scRelMatches_, scDoy_: scDoy_, scLagnaOf_: scLagnaOf_, scLagnaBook_: scLagnaBook_ };
 }
+// Experimental replay only. Keep the primary rank and its bounds intact.
+function scTrialWeight_(hit,expected){
+  return Math.max(0.3,Math.min(3,(hit+5)/(expected+5)));
+}
+function scTrialWeights_(kind,charts,prior,day){
+  const weights=scWeights_(kind,scBeforeClose_(kind,charts),prior,day);
+  Object.values(weights.w).forEach(list=>list.forEach(x=>{x.w=scTrialWeight_(x.hit,x.exp);}));
+  return weights;
+}

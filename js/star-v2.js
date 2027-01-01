@@ -167,3 +167,50 @@ function v2ImportTable(src){
   render_();
   return true;
 }
+function v2Prior(results,day){
+  const out={}
+  for(const d of Object.keys(results))if(d<day)out[d]=results[d]
+  return out
+}
+function v2Archive(kind,target,charts,results){
+  const early=new Map(scBeforeClose_(kind,charts).map(c=>[c.date,c]))
+  const byDate=new Map(charts.filter(c=>scFits_(c,kind)).map(c=>[c.date,c]))
+  return Object.keys(results).filter(d=>d<target).sort().reverse().map(date=>({
+    date,actual:results[date].join(''),chart:early.get(date)||byDate.get(date),before:early.has(date)
+  }))
+}
+const v2Offset={thai:0,lao:0}
+function v2Browse(kind,iso,charts,res){
+  const list=v2Archive(kind,iso,charts,res)
+  const end=Math.max(0,list.map((r,i)=>r.chart?i+1:0).reduce((a,b)=>Math.max(a,b),0))
+  if(!end)return ''
+  const n=Math.min(v2Offset[kind],end),row=list[n-1]
+  const shortDate=d=>d.slice(5).split('-').reverse().join('/')+'/'+String(+d.slice(0,4)+543).slice(-2)
+  const opts=list.slice(0,end).map((r,i)=>'<option value="'+(i+1)+'" '+(n===i+1?'selected':'')+'>−'+(i+1)+' · '+esc(shortDate(r.date))+'</option>')
+  let h='<section id="pastStars" class="card"><div class="pastHead"><strong>ผังดาวย้อนหลัง</strong><button data-past="0" '+(!n?'disabled':'')+'>งวดถัดไป</button></div>'+
+    '<div class="pastControls"><button aria-label="งวดเก่ากว่า" data-past="'+(n+1)+'" '+(n>=end?'disabled':'')+'>‹</button><select aria-label="เลือกงวด" id="pastDate"><option value="0">งวดถัดไป</option>'+opts.join('')+'</select>'+
+    '<button aria-label="งวดใหม่กว่า" data-past="'+(n-1)+'" '+(!n?'disabled':'')+'>›</button></div>'
+  if(!row)return h+'</section>'
+  if(!row.chart)return h+'<p>ผลจริง '+esc(row.actual)+' · ไม่มีผังตรงงวดนี้</p></section>'
+  const prior=v2Prior(res,row.date),past=charts.filter(c=>c.date<row.date)
+  const w=scWeights_(kind,past,prior,row.date),pr=scPredict_(kind,row.chart,row.date,prior,w)
+  const pick=pr.pos.map(p=>p.top[0].d).join('')
+  h+='<div class="pastPair"><span>คำนวณย้อนหลัง<b>'+pick+'</b></span><span>ผลจริง<b>'+esc(row.actual)+'</b></span></div>'+
+    '<div class="muted">'+(row.before?'บันทึกผังก่อนปิดรับ':'ไม่พบหลักฐานว่าบันทึกผังก่อนปิดรับ')+' · คำนวณใหม่จากงวดก่อนหน้า ไม่ใช่คำทำนายที่เก็บไว้</div></section>'
+  const trial=scTrialWeights_(kind,past,prior,row.date)
+  const second=scPredict_(kind,row.chart,row.date,prior,trial).pos.map(p=>p.top[0].d).join('')
+  return h+v2Card(row.chart,pr,prior,row.date)+
+    '<details class="card fold"><summary>เทียบสูตรทดลอง</summary><p>สูตรเดิม '+pick+' · สูตรทดลอง '+second+' · ผลจริง '+esc(row.actual)+'</p>'+
+    '<p class="muted">ใช้ผังก่อนปิดรับ '+trial.n+' งวดก่อนหน้านี้ ลดน้ำหนักวิธีที่มีตัวอย่างน้อย ยังไม่พบว่าแม่นกว่าสูตรเดิม</p></details>'
+}
+function v2BrowseBind(){
+  const menu=$('pastDate')
+  if(!menu)return
+  function go(n){
+    const top=$('pastStars').getBoundingClientRect().top
+    v2Offset[S.kind]=Number(n);S.sel=-1;render_()
+    window.scrollBy(0,$('pastStars').getBoundingClientRect().top-top)
+  }
+  menu.onchange=()=>go(menu.value)
+  document.querySelectorAll('[data-past]').forEach(b=>b.onclick=()=>go(b.dataset.past))
+}

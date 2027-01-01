@@ -283,3 +283,14 @@ tr.grp th.glo { color: var(--sky); border-bottom: 2px solid rgba(111,183,255,.45
 .vtools [aria-pressed=true] {color:#ffe4a2}
 .vtools [aria-pressed=true] svg {outline:2px solid #fff0c3;outline-offset:2px}
 #vdegrees summary {margin-top:0}
+#pastStars .pastHead,#pastStars .pastControls,#pastStars .pastPair{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#pastStars .pastControls{margin-top:8px}
+#pastStars button,#pastStars select{background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:44px;padding:6px 10px;font:inherit}
+#pastStars button{color:var(--gold);min-width:44px}
+#pastStars button:disabled{opacity:.45}
+#pastStars select{flex:1;min-width:0;font-size:16px}
+#pastStars .pastControls button{font-size:24px;line-height:1}
+#pastStars .pastPair{margin:14px 0;text-align:center}
+#pastStars .pastPair span{flex:1;font-size:14px}
+#pastStars .pastPair b{display:block;font-size:21px;color:var(--gold);font-variant-numeric:tabular-nums}
+#pastStars .pastPair span+span b{color:var(--sky)}
