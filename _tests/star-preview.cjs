@@ -1,8 +1,8 @@
 ﻿const {launch,sleep}=require('../../pixtax/test/cdp.cjs'),fs=require('fs'),path=require('path'),assert=require('assert/strict')
 const server=require('http').createServer((req,r)=>{
  const file=req.url.slice(1)
- if(!/^(star.html|css\/star\.css|js\/(star-[\w-]+|api)\.js)$/.test(file)){r.writeHead(404);return r.end()}
- r.setHeader('Content-Type',({'js':'application/javascript','css':'text/css','html':'text/html'})[file.split('.').at(-1)]+';charset=utf-8')
+ if(!/^(star.html|img\/star-logo\.svg|css\/star\.css|js\/(star-[\w-]+|api)\.js)$/.test(file)){r.writeHead(404);return r.end()}
+ r.setHeader('Content-Type',({'js':'application/javascript','css':'text/css','html':'text/html','svg':'image/svg+xml'})[file.split('.').at(-1)]+';charset=utf-8')
  r.end(fs.readFileSync(path.join(__dirname,'../web',file)))
 })
 server.listen(0,'127.0.0.1',async()=>{
@@ -35,6 +35,11 @@ server.listen(0,'127.0.0.1',async()=>{
  await check('!!$("extraPic")')
  await check('v2SpecialText(S.draft)==="ไม่มี"&&!document.querySelector("[data-spot-type]")')
  await check(`(()=>{const c=document.createElement('canvas');c.width=591;c.height=1280;const x=c.getContext('2d');x.fillStyle='white';for(const y of [660,740])x.fillRect(120,y,351,2);x.fillStyle='#d05050';for(const r of [1,5,9]){x.beginPath();x.arc(295-128*Math.sin(r*Math.PI/6),700-128*Math.cos(r*Math.PI/6),15,0,2*Math.PI);x.fill()}return v2Spots(x.getImageData(0,0,591,1280).data,1280).join(',')==='1,5,9'})()`)
+ await b.eval("S.draft=null;S.kind='lao';render_()")
+ await check('document.querySelectorAll("[data-draw-date]").length===3')
+ await b.eval('document.querySelectorAll("[data-draw-date]")[2].click();$("manual").click()')
+ await check('S.draft.date===upcomingCharts_("lao")[2]&&$("f_time").value==="20:25"')
+ await b.eval('$("cancel").click()')
  if(process.env.STAR_IMAGES){
    const pics=JSON.parse(process.env.STAR_IMAGES).map(f=>fs.readFileSync(f).toString('base64'))
    await b.eval(`window.sample=${JSON.stringify(pics)}`)
@@ -47,6 +52,19 @@ server.listen(0,'127.0.0.1',async()=>{
    await check('document.documentElement.scrollWidth<=innerWidth')
    await check('(()=>{document.querySelector("[data-spot-type]").value="ดอกพิกุล";syncFields_();return v2Special(S.draft)[0].startsWith("ดอกพิกุล")})()')
    await check('Object.keys(S.draft.photos).length===3&&JSON.stringify(S.draft.photos).length<720000')
+ }
+ await b.eval("window.confirm=()=>true;window.sent=[];window.alerts=[];sendAlert_=c=>alerts.push(c.date);refresh_=()=>Promise.resolve();starPost_=async(p,b)=>{sent.push(b.chart);return {ok:true}};S.draft=null;S.uploadDate=null;render_()")
+ await b.viewport(320,844,true)
+ await b.shot(path.join(require('os').tmpdir(),'star-three-2570.png'),false)
+ for(const k of ['lao','thai']){
+   await b.eval("S.kind='"+k+"';S.tab='upload';S.uploadDate=null;sent=[];alerts=[];render_()")
+   for(let i=0;i<3;i++){
+     await check('S.uploadDate===upcomingCharts_(S.kind)['+i+']&&!S.draft&&document.documentElement.scrollWidth<=innerWidth')
+     await b.eval('$("manual").click();S.draft.rasi=S.data.charts[0].rasi;S.draft.lagna=1;render_();S.draft.photos={chart:"sample"+sent.length};$("save").click()')
+     await sleep(100)
+   }
+   await check('sent.length===3&&sent.every((c,i)=>c.kind===S.kind&&c.time===ST_TIME[S.kind]&&c.date===upcomingCharts_(S.kind)[i]&&c.photos.chart==="sample"+i)')
+   await check('alerts.length===1&&alerts[0]===sent[0].date&&S.tab==="predict"')
  }
  console.log(n+' passed')
  }finally{if(b)await b.close();server.close()}

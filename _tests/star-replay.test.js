@@ -20,6 +20,12 @@ test('special positions use four names, never count absent or unclassified photo
  for(const extra of ['', 'ไม่มี','—','จุดแดง · เมษ พฤษภ'])eq(ctxReplay.v2Special({extra}),[])
  eq(ctxReplay.v2Special({spots:[[0,1]]}),[])
 })
+test('three upload slots follow moved dates, weekends and Bangkok close',()=>{
+ const now=new Date('2027-01-01T02:00Z')
+ eq(ctxReplay.upcomingCharts_('thai',now),['2027-01-02','2027-01-16','2027-02-01'])
+ eq(ctxReplay.upcomingCharts_('lao',now),['2027-01-04','2027-01-05','2027-01-06'])
+ eq(ctxReplay.upcomingCharts_('lao',new Date('2027-01-08T13:30Z')),['2027-01-11','2027-01-12','2027-01-13'])
+})
 const datesReplay=ctxReplay
 test('archive covers at least -14 without treating missing charts as other draws',()=>{
  const list=datesReplay.v2Archive('lao','2026-12-19',[chartReplay(days[4],'thai')],resReplay)

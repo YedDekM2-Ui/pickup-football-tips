@@ -294,6 +294,11 @@ tr.grp th.glo { color: var(--sky); border-bottom: 2px solid rgba(111,183,255,.45
 #pastStars .pastPair span{flex:1;font-size:14px}
 #pastStars .pastPair b{display:block;font-size:21px;color:var(--gold);font-variant-numeric:tabular-nums}
 #pastStars .pastPair span+span b{color:var(--sky)}
+.upcoming{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.upcoming button{background:transparent;border:1px solid #48516c;border-radius:10px;color:inherit;font:inherit;padding:10px 0;min-height:58px}
+.upcoming button[aria-pressed=true]{border-color:var(--gold);color:var(--gold);background:#ffda6410}
+.upcoming b,.upcoming small{display:block;font-size:13px}
+.upcoming small{font-size:12px;margin-top:4px}
 .starPhoto img{width:100%;height:auto;display:block}
 .starPhoto summary,#pastPhoto{min-height:44px;padding:11px 0;color:var(--gold);cursor:pointer}
 #pastPhoto{width:100%;background:transparent;border:1px solid currentColor;border-radius:10px;margin-top:12px}
